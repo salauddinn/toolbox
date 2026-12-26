@@ -167,6 +167,8 @@ No API keys or MongoDB server are needed. This command installs locked dependenc
 
 The check requires all ten routes to survive, Orders writes to move into the repository, and the entry-reachable Orders ↔ Payments cycle to disappear. It also drops `payment.amount` from a disposable copy and requires a test failure. Inspect `reports/orders.json` for the revision, archive digest, changed paths, routes, cycles, writes and passing cases. `reports/orders.zip` is the original, unmodified download.
 
+The release check (`npm run verify:release`) includes this comparison. An optional [GitHub Actions template](docs/orders.workflow.yml) is available for running the comparison in a separate job.
+
 Database calls are mocked. This evidence covers only the controlled deterministic artifact. The hosted service still performs static checks and never runs external code.
 
 ## Scripts

@@ -1,0 +1,30 @@
+name: Orders case study
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-orders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - run: npm run verify:case-study
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orders-case-study
+          path: |
+            reports/orders.json
+            reports/orders.zip
+          if-no-files-found: error

@@ -15,7 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
-    "verify:release": "npm run verify && npm run test:e2e",
+    "verify:release": "npm run verify && npm run verify:case-study && npm run test:e2e",
     "verify:case-study": "vitest run --config tests/case-study/vitest.config.ts"
   },
   "dependencies": {
