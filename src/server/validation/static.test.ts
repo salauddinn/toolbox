@@ -270,6 +270,35 @@ describe("static validation", () => {
     });
   });
 
+  it("rejects cleanup that disconnects a public router even when its file survives", async () => {
+    const baseSnapshot = loadFixtureSnapshot("controlled-example");
+    const files = [...baseSnapshot.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages[2];
+    const entry = baseSnapshot.files.get(analysis.entryPath)!;
+    const operations = [
+      {
+        type: "update" as const,
+        path: entry.path,
+        content: entry.content
+          .replace('const usersRouter = require("./routes/users");', "")
+          .replace('app.use("/users", usersRouter);', ""),
+      },
+    ];
+    const applied = applyOperationsToSnapshot(baseSnapshot, operations);
+    if (!applied.ok) throw new Error("Could not prepare disconnected router");
+    const result = validateChangeSetStatic({
+      stage,
+      operations,
+      baseSnapshot,
+      candidateSnapshot: applied.snapshot,
+      analysis,
+      candidate,
+    });
+    expect(result.structuredErrors).toContain("route_table_fingerprint_mismatch");
+  });
+
   it("rejects double-failure fixture attempt 1 operations", async () => {
     const snapshot = loadFixtureSnapshot("controlled-example");
     const files = [...snapshot.files.values()];

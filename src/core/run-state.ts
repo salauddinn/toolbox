@@ -586,7 +586,6 @@ export function rejectChangeSet(state: RunState): TransitionResult {
   };
 }
 
-
 /** One developer-triggered, repair-context retry after the automatic repair has rolled back. */
 export function retryRolledBackStage(state: RunState): TransitionResult {
   if (state.phase !== "stage_failed_rolled_back") {

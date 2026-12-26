@@ -46,8 +46,19 @@ export function generateDeterministicOperations(input: {
 }): FileOperation[] {
   const slug = domainSlug(input.candidate);
   const moduleRoot = `src/modules/${slug}`;
-  const modelName = input.candidate.primaryModel?.modelName ?? input.candidate.name;
-  const collection = input.candidate.primaryModel?.collectionName ?? `${slug.replace(/-/g, "")}s`;
+  // Route candidates can be plural (Orders) while their writable model is singular.
+  const writes = new Set(
+    input.analysis.modelAccess
+      .filter(
+        (a) => a.kind === "write" && input.candidate.routes.some((route) => route.file === a.file),
+      )
+      .map((a) => a.modelName),
+  );
+  const model =
+    input.candidate.primaryModel ??
+    (writes.size === 1 ? input.analysis.models.find((m) => writes.has(m.modelName)) : undefined);
+  const modelName = model?.modelName ?? input.candidate.name;
+  const collection = model?.collectionName ?? `${slug.replace(/-/g, "")}s`;
 
   const raw = generateDeterministicOperationsUnfiltered(
     input,
@@ -78,12 +89,21 @@ function generateDeterministicOperationsUnfiltered(
       const routes = input.candidate.routes.slice(0, 4);
       const cases = routes
         .map((r, i) => {
-          const full = `${r.mountPrefix ?? ""}${r.path}`.replace(/\/+/g, "/") || "/";
+          // Analysis already includes the mount prefix. Exercise the full parameterized path.
+          const full = r.path.replace(/:\w+/g, "missing");
           const method = r.method === "use" || r.method === "all" ? "get" : r.method;
+          const ordersExpectations: Record<string, string> = {
+            "get /orders/": ".expect(200, { orders: [] })",
+            "get /orders/:id": '.expect(404, { error: "order_not_found" })',
+            "post /orders/": '.expect(400, { error: "invalid_order" })',
+            "post /orders/:id/cancel": '.expect(404, { error: "order_not_found" })',
+          };
+          const assertion =
+            ordersExpectations[`${method} ${r.path}`] ??
+            ".expect(res => expect(res.status).toBeLessThan(500))";
           return `
-  it("characterizes ${method.toUpperCase()} ${full} (${i})", async () => {
-    const res = await request(app).${method}("${full.split(":")[0] || "/"}");
-    expect(res.status).toBeDefined();
+  it(${JSON.stringify(`characterizes ${method.toUpperCase()} ${r.path} (${i})`)}, async () => {
+    await request(app).${method}(${JSON.stringify(full)})${assertion};
   });`;
         })
         .join("\n");
@@ -125,30 +145,33 @@ const schema = new mongoose.Schema(
   { collection: ${JSON.stringify(collection)} },
 );
 
-const ${modelName} = mongoose.models.${modelName} || mongoose.model(${JSON.stringify(modelName)}, schema);
-
-module.exports = ${modelName};
+module.exports = mongoose.models[${JSON.stringify(modelName)}] || mongoose.model(${JSON.stringify(modelName)}, schema);
 `;
 
-      const repoContent = `const ${modelName} = require("./${slug}.model");
+      const repoContent = `const Model = require("./${slug}.model");
+
+function connected() {
+  return Model.db.readyState === 1;
+}
 
 async function findAll() {
-  return ${modelName}.find({});
+  return Model.find({});
 }
 
 async function create(data) {
-  return ${modelName}.create(data);
+  return Model.create(data);
 }
 
 async function updateOne(filter, update) {
-  return ${modelName}.updateOne(filter, update);
+  return Model.updateOne(filter, update);
 }
 
 module.exports = {
+  connected,
   findAll,
   create,
   updateOne,
-  model: ${modelName},
+  model: Model,
 };
 `;
 
@@ -156,75 +179,74 @@ module.exports = {
 
 const memory = [];
 let seq = 1;
+let payments;
 
-function list() {
-  return memory.slice();
+function configurePayments(api) {
+  payments = api;
 }
 
-function create(input) {
-  const item = {
-    id: "${slug.slice(0, 3)}_" + seq++,
-    ...input,
-    status: input.status || "pending",
-  };
-  memory.push(item);
-  return item;
+function list() {
+  return repository.connected() ? repository.findAll() : memory.slice();
+}
+
+async function create(input) {
+  const order = { id: "${slug.slice(0, 3)}_" + seq++, ...input, status: "pending" };
+  if (repository.connected()) {
+    await repository.create({ ...input, status: order.status });
+  }
+  memory.push(order);
+  const pending = memory.filter(item => item.status === "pending").length;
+  const payment = payments
+    ? payments.summarizeForOrder(order.id, order.total, pending)
+    : { status: "none" };
+  return { order, payment };
 }
 
 function getById(id) {
-  return memory.find(function match(x) {
-    return x.id === id;
-  });
+  return memory.find(item => item.id === id);
 }
 
-async function listFromDb() {
-  return repository.findAll();
+async function cancel(id) {
+  const order = getById(id);
+  if (!order) return;
+  order.status = "cancelled";
+  if (repository.connected()) {
+    await repository.updateOne({ _id: order.id }, { status: order.status });
+  }
+  return order;
 }
 
-module.exports = {
-  list,
-  create,
-  getById,
-  listFromDb,
-  repository,
-};
+module.exports = { configurePayments, list, create, getById, cancel };
 `;
 
       const controllerContent = `const service = require("./${slug}.service");
 
 async function list(_req, res) {
-  const items = service.list();
-  res.json({ ${slug.replace(/-/g, "")}s: items, orders: items });
+  return res.json({ orders: await service.list() });
 }
 
-async function get(req, res) {
-  const found = service.getById(req.params.id);
-  if (!found) return res.status(404).json({ error: "not_found" });
-  return res.json({ order: found, item: found });
+function get(req, res) {
+  const order = service.getById(req.params.id);
+  if (!order) return res.status(404).json({ error: "order_not_found" });
+  return res.json({ order });
 }
 
 async function create(req, res) {
   const body = req.body || {};
   if (!body.userId || typeof body.total !== "number") {
-    return res.status(400).json({ error: "invalid" });
+    return res.status(400).json({ error: "invalid_order" });
   }
-  const item = service.create({ userId: String(body.userId), total: body.total });
-  return res.status(201).json({ order: item, payment: { status: "quoted" } });
+  const result = await service.create({ userId: String(body.userId), total: body.total });
+  return res.status(201).json(result);
 }
 
 async function cancel(req, res) {
-  const found = service.getById(req.params.id);
-  if (!found) return res.status(404).json({ error: "not_found" });
-  found.status = "cancelled";
-  return res.json({ order: found });
+  const order = await service.cancel(req.params.id);
+  if (!order) return res.status(404).json({ error: "order_not_found" });
+  return res.json({ order });
 }
 
-module.exports = {
-  list,
-  get,
-  create,
-  cancel,
-};
+module.exports = { list, get, create, cancel };
 `;
 
       const routesContent = `const express = require("express");
@@ -238,9 +260,6 @@ router.post("/", controller.create);
 router.post("/:id/cancel", controller.cancel);
 
 module.exports = router;
-module.exports.listOpenOrderIds = function listOpenOrderIds() {
-  return [];
-};
 `;
 
       const indexContent = `const router = require("./${slug}.routes");
@@ -279,15 +298,15 @@ module.exports = {
         updatedEntry = updatedEntry
           .replace(
             /const\s+ordersRouter\s*=\s*require\(["']\.\/routes\/orders["']\);?/,
-            `const ${binding} = require("./${moduleRoot}");\nconst ordersRouter = ${binding}.router;`,
+            `const ${binding} = require("./${moduleRoot}/index.js");\nconst ordersRouter = ${binding}.router;`,
           )
           .replace(/require\(["']\.\/routes\/orders["']\)/g, `${binding}.router`);
-        if (!updatedEntry.includes(`require("./${moduleRoot}")`)) {
-          updatedEntry = `const ${binding} = require("./${moduleRoot}");\n` + updatedEntry;
+        if (!updatedEntry.includes(`require("./${moduleRoot}/index.js")`)) {
+          updatedEntry = `const ${binding} = require("./${moduleRoot}/index.js");\n` + updatedEntry;
         }
       } else if (!updatedEntry.includes(moduleRoot)) {
         updatedEntry =
-          `const ${binding} = require("./${moduleRoot}");\n` +
+          `const ${binding} = require("./${moduleRoot}/index.js");\n` +
           entryContent.replace(
             /app\.use\(\s*["']\/orders["']\s*,\s*\w+\s*\)/,
             `app.use("/orders", ${binding}.router)`,
@@ -334,19 +353,22 @@ module.exports = {
             "// Orders is composed through the public Orders module factory in app.js.",
           )
           .replace(
-            /orders\s*&&\s*typeof orders\.listOpenOrderIds === "function"\s*\? orders\.listOpenOrderIds\(\)\s*:\s*\[\]/,
-            "[]",
+            /function summarizeForOrder\(orderId, amount\) \{\s+const openIds =\s+orders && typeof orders\.listOpenOrderIds === "function" \? orders\.listOpenOrderIds\(\) : \[\];/,
+            "function summarizeForOrder(orderId, amount, openOrderCount) {",
+          )
+          .replace("openOrderCount: openIds.length", "openOrderCount")
+          .replace(
+            "Used by orders through the cyclic edge.\n * Read-only toward Orders open-id listing; Payments owns Payment writes.",
+            "Orders supplies the pending count. Payments owns Payment writes.",
           );
         ops.push({ type: "update", path: paymentsPath, content: fixed });
       }
-
-      // Retain the legacy one-way Orders → Payments read until integration/cleanup.
 
       const factoryName = `create${input.candidate.name}Module`;
       const factoryIndex = indexContent
         .replace(
           `function ${factoryName}(deps) {`,
-          `function ${factoryName}({ paymentsApi }) {\n  if (!paymentsApi || typeof paymentsApi.summarizeForOrder !== "function") {\n    throw new Error("paymentsApi is required by the Orders module");\n  }`,
+          `function ${factoryName}({ paymentsApi }) {\n  if (!paymentsApi || typeof paymentsApi.summarizeForOrder !== "function") {\n    throw new Error("paymentsApi is required by the Orders module");\n  }\n  service.configurePayments(paymentsApi);`,
         )
         .replace("deps: deps || {},", "paymentsApi: paymentsApi,");
       if (existingIndex && factoryIndex !== indexContent) {
@@ -416,7 +438,7 @@ module.exports = {
             updated = updated
               .replace(
                 new RegExp(`require\\(["']\\./routes/${rel.replace(/\.js$/, "")}["']\\)`, "g"),
-                `require("./${moduleRoot}")`,
+                `require("./${moduleRoot}/index.js")`,
               )
               .replace(
                 new RegExp(`require\\(["']\\.\\./routes/${rel.replace(/\.js$/, "")}["']\\)`, "g"),
@@ -428,7 +450,7 @@ module.exports = {
             updated = updated
               .replace(
                 new RegExp(`require\\(["']\\./models/${rel}["']\\)`, "g"),
-                `require("./${moduleRoot}").model`,
+                `require("./${moduleRoot}/index.js").model`,
               )
               .replace(
                 new RegExp(`require\\(["']\\.\\./models/${rel}["']\\)`, "g"),

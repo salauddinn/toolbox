@@ -154,6 +154,21 @@ Never prefix secrets with `NEXT_PUBLIC_`. API keys remain server-side.
 
 Run one mode per process. For slow providers, raise `AI_REQUEST_TIMEOUT_MS` (for example `300000`) instead of switching modes.
 
+## Verify the Orders refactor locally
+
+Use the Node version in `.nvmrc`, npm and `unzip` on macOS or Linux. From a clean checkout, run:
+
+```bash
+npm ci
+npm run verify:case-study
+```
+
+No API keys or MongoDB server are needed. This command installs locked dependencies in temporary directories, runs the controlled fixture, accepts four deterministic stages and extracts the download endpoint's ZIP. It runs the same six Jest/Supertest scenarios in separate processes against both applications. The suite lives outside the two app copies. Generated tests cannot influence the comparison.
+
+The check requires all ten routes to survive, Orders writes to move into the repository, and the entry-reachable Orders ↔ Payments cycle to disappear. It also drops `payment.amount` from a disposable copy and requires a test failure. Inspect `reports/orders.json` for the revision, archive digest, changed paths, routes, cycles, writes and passing cases. `reports/orders.zip` is the original, unmodified download.
+
+Database calls are mocked. This evidence covers only the controlled deterministic artifact. The hosted service still performs static checks and never runs external code.
+
 ## Scripts
 
 | Command | Purpose |

@@ -777,19 +777,24 @@ export function validateChangeSetStatic(input: {
 
   // 6. Route/schema preservation for production-touching stages
   if (input.stage.kind !== "behavior_capture") {
-    const beforeRouteTable =
-      extractRouteTable(baseFiles, entryPath).length > 0
-        ? extractRouteTable(baseFiles, entryPath)
-        : input.analysis.routes.map((r) => ({
-            method: r.method,
-            path: r.path,
-          }));
-    const afterRouteTable = extractRouteTable(candidateFiles, entryPath);
+    // Cleanup can remove obsolete routers left on disk after the cycle was broken.
+    // Only entry-reachable files can supply routes on either side of this stage.
+    function routeTable(files: typeof baseFiles) {
+      if (input.stage.kind !== "integration_cleanup") return extractRouteTable(files, entryPath);
+      const { entryReachable } = buildDependencyGraph(files, entryPath);
+      return extractRouteTable(
+        files.filter((file) => entryReachable.has(file.path)),
+        entryPath,
+      );
+    }
+    const baseRoutes = routeTable(baseFiles);
+    const beforeRouteTable = baseRoutes.length ? baseRoutes : input.analysis.routes;
+    const afterRouteTable = routeTable(candidateFiles);
     const beforeRoutes = routeTableFingerprint(beforeRouteTable);
     const afterRoutes = routeTableFingerprint(afterRouteTable);
 
     // Domain module may re-home handlers; require every pre-existing method+path still present.
-    if (beforeRouteTable.length > 0 && afterRouteTable.length > 0) {
+    if (beforeRouteTable.length > 0) {
       const afterSet = new Set(afterRouteTable.map((r) => `${r.method}|${r.path}`));
       const missing = beforeRouteTable.filter((r) => !afterSet.has(`${r.method}|${r.path}`));
       if (missing.length > 0 && beforeRoutes !== afterRoutes) {
