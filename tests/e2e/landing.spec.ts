@@ -2,6 +2,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 async function expectNoSeriousAccessibilityViolations(page: Page) {
+  // Let theme transitions settle before sampling foreground/background contrast.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished),
+    ),
+  );
   const results = await new AxeBuilder({ page }).analyze();
   const seriousViolations = results.violations.filter(
     (violation) => violation.impact === "serious" || violation.impact === "critical",
@@ -23,12 +32,13 @@ test("landing and assessment start are accessible and connected", async ({ page 
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "From a Supported Repository to one accepted Domain Module.",
+      name: "Turn one tangled Express domain into a verified module.",
     }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open work console" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Modernization workflow" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Responsibility ledger" })).toBeVisible();
+  await page.getByText("Repository requirements", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Requirements for assessment" })).toBeVisible();
   await expect(page.getByTestId("theme-toggle")).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page);
