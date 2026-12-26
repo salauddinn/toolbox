@@ -118,7 +118,7 @@ export function GuidedShell({
           </p>
         </aside>
 
-        <main className="guided-main min-w-0 rounded-2xl border border-border bg-surface shadow-soft">
+        <div className="guided-main min-w-0 rounded-2xl border border-border bg-surface shadow-soft">
           <div className="border-b border-border px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
             <p className="text-[12px] font-semibold uppercase tracking-wide text-accent">
               {guidedStepEyebrow(currentStep, outcome)}
@@ -143,7 +143,7 @@ export function GuidedShell({
               {footer}
             </div>
           ) : null}
-        </main>
+        </div>
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ html[data-theme="light"] {
   /* Text — AA on white surfaces */
   --text-primary: #0b1220;
   --text-secondary: #5b667a;
-  --text-quiet: #7b879a;
+  --text-quiet: #606c80;
 
   /* Borders and focus */
   --border-subtle: #d8dee8;
@@ -30,8 +30,8 @@ html[data-theme="light"] {
   --accent-action-hover: #0847c7;
   --accent-action-foreground: #ffffff;
   --accent-action-soft: #e8f0ff;
-  --success: #0f7a45;
-  --warning: #a35b00;
+  --success: #096939;
+  --warning: #945100;
   --danger: #c81e4a;
 
   /* Terminal surfaces (always dark insets) */
@@ -86,7 +86,7 @@ html[data-theme="dark"] {
 
   --text-primary: #e6ebf2;
   --text-secondary: #93a0b5;
-  --text-quiet: #6d7b91;
+  --text-quiet: #8999b0;
 
   --border-subtle: #243044;
   --border-strong: #334560;
