@@ -22,7 +22,7 @@
     "@babel/traverse": "^8.0.4",
     "@babel/types": "^8.0.4",
     "@xyflow/react": "^12.11.2",
-    "next": "15.5.20",
+    "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "tar-stream": "^3.2.0",
@@ -43,13 +43,13 @@
     "@types/tar-stream": "^3.1.4",
     "@vitejs/plugin-react": "^4.7.0",
     "eslint": "^9",
-    "eslint-config-next": "15.5.20",
+    "eslint-config-next": "15.5.31",
     "eslint-config-prettier": "^10.1.8",
     "jsdom": "^26.1.0",
     "prettier": "^3.6.2",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=24.11"
