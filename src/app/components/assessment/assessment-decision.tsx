@@ -59,7 +59,8 @@ export type AssessmentDecisionProps = {
 
 function routeLabel(route: CandidateRoute): string {
   const mount = route.mountPrefix ?? "";
-  return `${route.method.toUpperCase()} ${mount}${route.path}`;
+  const mounted = route.path === mount || route.path.startsWith(`${mount}/`);
+  return `${route.method.toUpperCase()} ${mounted ? route.path : mount + route.path}`;
 }
 
 function CompactEvidenceList({

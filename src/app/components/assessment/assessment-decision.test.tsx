@@ -21,6 +21,13 @@ const candidates = [
         line: 12,
         mountPrefix: "/api",
       },
+      {
+        method: "get",
+        path: "/orders/:id",
+        file: "routes/orders.js",
+        line: 18,
+        mountPrefix: "/orders",
+      },
     ],
     primaryModel: {
       modelName: "Order",
@@ -173,6 +180,7 @@ describe("AssessmentDecision workspace", () => {
       .closest("section");
     expect(detail).not.toBeNull();
     expect(within(detail as HTMLElement).getByText("GET /api/orders")).toBeInTheDocument();
+    expect(within(detail as HTMLElement).getByText("GET /orders/:id")).toBeInTheDocument();
     expect(within(detail as HTMLElement).getByText("Order")).toBeInTheDocument();
     expect(
       within(detail as HTMLElement).getByText("Exclusive write ownership on Order"),

@@ -1,43 +1,40 @@
 # ToolBox
 
-Turn one tangled Express domain into an accepted module without rewriting the application.
+Extract one domain from a tangled Express app while keeping it in the same deployment. ToolBox traces imports and model writes, shows the evidence behind each candidate, and lets you review each change before accepting it.
 
-ToolBox analyzes a Supported Repository, ranks technical Domain Candidates using clickable code evidence, and advances the developer-selected candidate through three or four bounded Change Sets. AI generates changes only after authorization; deterministic validation checks every proposal before the developer accepts it.
+**[Orders case study](docs/orders/README.md)** · [Before-and-after results](docs/orders/verification.json) · [Run the demo locally](#quick-start)
 
-ToolBox keeps the application inside its existing deployment boundary. It does not create microservices or claim to automate a production migration.
+## Can we break a circular import without changing the API?
 
-## Hackathon
+Orders asks Payments for a quote. Payments calls back into Orders to count pending orders. ToolBox moves that count into Orders and passes it with the quote request.
 
-Built for the OpenAI x NamasteDev Codex Hackathon, 15-19 July 2026.
+| Controlled Express example | Before | After |
+| --- | ---: | ---: |
+| HTTP routes | 10 | 10 |
+| Reachable dependency cycles | 1 | 0 |
+| Passing HTTP scenarios | 6/6 | 6/6 |
 
-**Pitch:** Find a domain you can modularize safely. Prove it with code evidence. Let AI change only what you authorize.
+**Reproduce it** with `npm ci` followed by `npm run verify:case-study`. The same tests run against the original app and the extracted ZIP. They also catch a deliberately removed payment field. This example uses deterministic generation and mocked database calls. No API key is required.
 
-Judges and reviewers: use **Try controlled example** in the work console for the reliable ~3-minute path. Full narration and cut list: [`docs/DEMO-SCRIPT.md`](docs/DEMO-SCRIPT.md).
+[![ToolBox walkthrough from choosing Orders and inspecting the cycle to reviewing the diff and downloading the accepted ZIP](docs/orders/walkthrough.gif)](docs/orders/README.md)
 
-The project demonstrates an evidence-first use of AI for a high-risk engineering workflow. AI is not trusted to decide repository eligibility, invent architectural facts, waive blockers, or apply its own output. It generates code inside a deterministic Stage Plan, receives structured validation errors for at most one repair attempt, and remains subject to explicit developer acceptance.
+[Read the code diff and walkthrough](docs/orders/README.md) · [Assessment screenshot](docs/orders/assessment.png) · [Review screenshot](docs/orders/payment-diff.png)
 
-## Why it matters
+## Quick start
 
-Legacy Application modernization often begins with an unsafe question: "What should we rewrite or extract first?" Generic code-generation tools can propose broad changes without proving that they preserve routes, schemas, ownership boundaries, or dependency direction.
+Use Node.js 24.11+ and npm. The verification run uses the version pinned in [`.nvmrc`](.nvmrc) and requires `unzip` on macOS or Linux.
 
-ToolBox narrows that problem:
+```sh
+npm ci
+npm run verify:case-study
+npm run dev
+```
 
-1. Find technically coherent Domain Candidates from static evidence.
-2. Show why a candidate is or is not ready for transformation.
-3. Let the developer confirm one Modernization Decision.
-4. Generate one bounded Change Set at a time.
-5. Validate and review every change before it enters the current snapshot.
+Open [the local demo](http://localhost:3000/demo), select **Orders**, and confirm the candidate. Authorize each stage, review its diff and static checks, then accept or reject it. After four accepted stages, download the result ZIP. The demo uses the bundled fixture and makes no AI calls.
 
-## Demo workflow
+The command-line comparison writes `reports/orders.json` and `reports/orders.zip` locally. It runs separately from the browser demo. ToolBox analyzes public GitHub repositories statically and never installs or executes their code.
 
-1. Open the work console and run the controlled example, or enter a public GitHub root URL.
-2. Review eligibility, Safety Screening, routes, models, dependency cycles, and ranked Domain Candidates.
-3. Click evidence to trace claims to exact files, lines, and snippets.
-4. Confirm a ready Domain Candidate and inspect its Stage Plans.
-5. Authorize AI generation for the current stage.
-6. Review the candidate-snapshot diff and Validation Report.
-7. Accept or reject the Change Set.
-8. Download the accepted repository snapshot and final Validation Report as a ZIP.
+**Supported inputs** are single-root CommonJS Express/Mongoose apps. TypeScript, ESM and chained `router.route()` registrations are outside the current transformation profile. [See the full requirements](#supported-repository-contract).
 
 ## AI and deterministic responsibilities
 
@@ -47,7 +44,7 @@ ToolBox narrows that problem:
 | Express routes, Mongoose models, writes, imports, and cycles | Babel-based static analysis |
 | Domain Candidate ranking and Transformation Readiness | Deterministic evidence rules |
 | Stage count, purpose, path envelope, and validation contract | Deterministic sequence planner |
-| Proposed source changes and one bounded repair attempt | Configured AI provider |
+| Proposed source changes and one bounded repair attempt | Configured AI provider or deterministic fixture generator |
 | Syntax, path, scope, route, schema, dependency, and fingerprint checks | Deterministic static validation |
 | Promotion of a validated candidate snapshot | Explicit developer Change Acceptance |
 
@@ -118,58 +115,17 @@ These URLs are runtime inputs, not hard-coded product outcomes. ToolBox reruns e
 6. **External Smoke Test:** [salauddinn/toolbox-external-smoke](https://github.com/salauddinn/toolbox-external-smoke)
    A dedicated repository added for end-to-end smoke testing of the ToolBox pipeline.
 
-## Requirements
+## Optional AI generation
 
-- Node.js 24.11+
-- npm
-- A long-lived single-process Node host for deployment
+To try provider-generated changes in the work console, copy `.env.example` to `.env.local`, set `AI_API_KEY` and restart the server. See [the example configuration](.env.example) for provider URLs, optional fallbacks, token budgets and timeouts. Keep credentials server-side. Never prefix secrets with `NEXT_PUBLIC_`.
 
-## Setup
-
-```bash
-npm install
-cp .env.example .env.local
-# Set AI_API_KEY from ClinePass for normal AI generation.
-# ClinePass MiniMax M3 is preconfigured as https://api.cline.bot/api/v1 with model
-# cline-pass/minimax-m3. GEMINI_API_KEY and OPENAI_API_KEY are optional fallbacks.
-# Optional AI_INPUT_TOKEN_BUDGET (65536 default; 1000000 maximum) and
-# AI_OUTPUT_TOKEN_BUDGET (32768 default; 131072 maximum) are server-side provider request budgets.
-# They use deterministic UTF-8 byte estimates plus a chat framing safety reserve, not exact tokenizer counts.
-# The 32768 output budget is a stricter outer gate than Stage Plan operation/byte ceilings,
-# so a Stage Plan with larger byte ceilings can be unreachable in one provider response.
-# Optional AI_REQUEST_TIMEOUT_MS (180000 default; 10000–600000) is the single provider HTTP timeout.
-# GITHUB_TOKEN is optional and used only for public-repository rate capacity.
-npm run dev
-```
-
-Never prefix secrets with `NEXT_PUBLIC_`. API keys remain server-side.
-
-### Generation modes (both supported)
+### Generation modes
 
 | Mode | How | Use when |
 | --- | --- | --- |
 | **Normal AI** (default) | Leave `TOOLBOX_DETERMINISTIC_GENERATION` unset/`0`. Set `AI_API_KEY`. | ClinePass MiniMax M3; Gemini then OpenAI can take over after retryable failures |
 | **Toolbox deterministic** | `TOOLBOX_DETERMINISTIC_GENERATION=1` | Offline fixtures or when you want no live model call |
 | **Built-in no-AI demo** | Open `/demo` or choose **See how it works — no AI** on the home page. | Controlled example with deterministic generation; no provider credentials are loaded |
-
-Run one mode per process. For slow providers, raise `AI_REQUEST_TIMEOUT_MS` (for example `300000`) instead of switching modes.
-
-## Verify the Orders refactor locally
-
-Use the Node version in `.nvmrc`, npm and `unzip` on macOS or Linux. From a clean checkout, run:
-
-```bash
-npm ci
-npm run verify:case-study
-```
-
-No API keys or MongoDB server are needed. This command installs locked dependencies in temporary directories, runs the controlled fixture, accepts four deterministic stages and extracts the download endpoint's ZIP. It runs the same six Jest/Supertest scenarios in separate processes against both applications. The suite lives outside the two app copies. Generated tests cannot influence the comparison.
-
-The check requires all ten routes to survive, Orders writes to move into the repository, and the entry-reachable Orders ↔ Payments cycle to disappear. It also drops `payment.amount` from a disposable copy and requires a test failure. Inspect `reports/orders.json` for the revision, archive digest, changed paths, routes, cycles, writes and passing cases. `reports/orders.zip` is the original, unmodified download.
-
-The release check (`npm run verify:release`) includes this comparison. An optional [GitHub Actions template](docs/orders.workflow.yml) is available for running the comparison in a separate job.
-
-Database calls are mocked. This evidence covers only the controlled deterministic artifact. The hosted service still performs static checks and never runs external code.
 
 ## Scripts
 
@@ -183,19 +139,21 @@ Database calls are mocked. This evidence covers only the controlled deterministi
 | `npm run format` / `npm run format:check` | Write or check Prettier formatting |
 | `npm test` | Run the Vitest suite |
 | `npm run verify` | Run formatting, lint, typecheck, tests, and build |
+| `npm run verify:case-study` | Compare the controlled fixture and downloaded ZIP, then check a deliberately broken response |
+| `npm run verify:release` | Run verification, the Orders comparison and browser tests |
 
-`GET /api/health` reports process liveness.
+`GET /api/health` reports process liveness. The [GitHub Actions template](docs/orders.workflow.yml) describes an optional separate comparison job.
 
 ## Deployment
 
-ToolBox requires one long-lived Node.js process because active runs are held in memory. Deploy one container instance and do not enable horizontal scaling for the hackathon MVP.
+ToolBox requires one long-lived Node.js process because active runs are held in memory. Deploy one container instance and do not enable horizontal scaling.
 
 ```bash
 docker build -t toolbox .
 docker run --env-file .env.local -p 3000:3000 toolbox
 ```
 
-Configure `AI_API_KEY` as the ClinePass server-side secret. `AI_BASE_URL` and `AI_MODEL` default to Cline's documented MiniMax M3 endpoint and model slug; configure `GEMINI_API_KEY` and/or `OPENAI_API_KEY` only when you want fallback providers. Leave `TOOLBOX_DETERMINISTIC_GENERATION` unset so authorized stages use the configured provider chain. Set the health-check path to `/api/health` and keep the service available through the judging period.
+Configure `AI_API_KEY` as the ClinePass server-side secret. `AI_BASE_URL` and `AI_MODEL` default to Cline's documented MiniMax M3 endpoint and model slug; configure `GEMINI_API_KEY` and/or `OPENAI_API_KEY` only when you want fallback providers. Leave `TOOLBOX_DETERMINISTIC_GENERATION` unset so authorized stages use the configured provider chain. Set the health-check path to `/api/health`.
 
 After deployment, verify the landing page, controlled example, AI generation, Change Acceptance, and ZIP download in an incognito browser. A process restart intentionally discards active runs.
 
@@ -215,3 +173,7 @@ The Blueprint uses Render's free plan to avoid creating a paid resource automati
 - ToolBox modularizes one domain inside the existing application; it does not split databases or deployments.
 
 Product terminology and boundaries are documented in `CONTEXT.md`. Architecture decisions are recorded in `docs/adr/`.
+
+## Project history
+
+ToolBox began at the OpenAI x NamasteDev Codex Hackathon, 15–19 July 2026. The [original demo script](docs/DEMO-SCRIPT.md) documents the presentation. The [Orders case study](docs/orders/README.md) covers the reproducible comparison added afterwards.
