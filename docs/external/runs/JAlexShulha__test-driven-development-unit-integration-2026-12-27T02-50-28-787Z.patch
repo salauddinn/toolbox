@@ -1,0 +1,429 @@
+diff --git a/app.js b/app.js
+index bc6aa97..84cb601 100644
+--- a/app.js
++++ b/app.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ const express = require('express');
+-const todoRoutes = require('./routes/todo.routes');
++const todosModule = require('./src/modules/todos');
+ const mongodb = require('./mongodb/mongodb.connect');
+ 
+ mongodb.connect();
+@@ -10,7 +10,7 @@ const app = express();
+ 
+ app.use(express.json());
+ 
+-app.use('/todos', todoRoutes);
++app.use('/todos', todosModule.router);
+ 
+ app.use((error, req, res, next) => {
+     res.status(500).json({ message: error.message });
+diff --git a/routes/todo.routes.js a/routes/todo.routes.js
+deleted file mode 100644
+index 8a5df4d..0000000
+--- a/routes/todo.routes.js
++++ /dev/null
+@@ -1,13 +0,0 @@
+-'use strict';
+-
+-const express = require('express');
+-const todoController = require('../controllers/todo.controller');
+-const router = express.Router();
+-
+-router.post('/', todoController.createTodo);
+-router.get('/', todoController.getTodos);
+-router.get('/:todoId', todoController.getTodoById);
+-router.put('/:todoId', todoController.updateTodo);
+-router.delete('/:todoId', todoController.deleteTodo);
+-
+-module.exports = router;
+diff --git b/src/modules/todos/index.js b/src/modules/todos/index.js
+new file mode 100644
+index 0000000..95f5110
+--- /dev/null
++++ b/src/modules/todos/index.js
+@@ -0,0 +1,16 @@
++'use strict';
++
++const routes = require('./todos.routes');
++const controller = require('./todos.controller');
++const service = require('./todos.service');
++const repository = require('./todos.repository');
++const model = require('./todos.model');
++
++module.exports = {
++    router: routes,
++    routes: routes,
++    controller: controller,
++    service: service,
++    repository: repository,
++    model: model
++};
+diff --git b/src/modules/todos/todos.controller.js b/src/modules/todos/todos.controller.js
+new file mode 100644
+index 0000000..1da1d54
+--- /dev/null
++++ b/src/modules/todos/todos.controller.js
+@@ -0,0 +1,64 @@
++'use strict';
++
++const todosService = require('./todos.service');
++
++const HTTP_CODE_200_OK = 200;
++const HTTP_CODE_201_OF_CREATED = 201;
++const HTTP_CODE_404_OF_NOT_FOUND = 404;
++
++exports.createTodo = async (req, res, next) => {
++    try {
++        const createdModel = await todosService.createTodo(req.body);
++        res.status(HTTP_CODE_201_OF_CREATED).json(createdModel);
++    } catch (err) {
++        next(err);
++    }
++};
++
++exports.getTodos = async (req, res, next) => {
++    try {
++        const allTodos = await todosService.getTodos();
++        res.status(HTTP_CODE_200_OK).json(allTodos);
++    } catch (err) {
++        next(err);
++    }
++};
++
++exports.getTodoById = async (req, res, next) => {
++    try {
++        const todoModel = await todosService.getTodoById(req.params.todoId);
++        if (todoModel) {
++            res.status(HTTP_CODE_200_OK).json(todoModel);
++        } else {
++            res.status(HTTP_CODE_404_OF_NOT_FOUND).send();
++        }
++    } catch (err) {
++        next(err);
++    }
++};
++
++exports.updateTodo = async (req, res, next) => {
++    try {
++        const updatedTodo = await todosService.updateTodo(req.params.todoId, req.body);
++        if (updatedTodo) {
++            res.status(HTTP_CODE_200_OK).json(updatedTodo);
++        } else {
++            res.status(HTTP_CODE_404_OF_NOT_FOUND).send();
++        }
++    } catch (err) {
++        next(err);
++    }
++};
++
++exports.deleteTodo = async (req, res, next) => {
++    try {
++        const deletedTodo = await todosService.deleteTodo(req.params.todoId);
++        if (deletedTodo) {
++            res.status(HTTP_CODE_200_OK).json(deletedTodo);
++        } else {
++            res.status(HTTP_CODE_404_OF_NOT_FOUND).send();
++        }
++    } catch (err) {
++        next(err);
++    }
++};
+diff --git b/src/modules/todos/todos.model.js b/src/modules/todos/todos.model.js
+new file mode 100644
+index 0000000..815a4e4
+--- /dev/null
++++ b/src/modules/todos/todos.model.js
+@@ -0,0 +1,5 @@
++'use strict';
++
++const TodoModel = require('../../../model/todo.model');
++
++module.exports = TodoModel;
+diff --git b/src/modules/todos/todos.repository.js b/src/modules/todos/todos.repository.js
+new file mode 100644
+index 0000000..90cdae5
+--- /dev/null
++++ b/src/modules/todos/todos.repository.js
+@@ -0,0 +1,16 @@
++'use strict';
++
++const TodoModel = require('./todos.model');
++
++exports.createTodo = (todoData) => TodoModel.create(todoData);
++
++exports.getTodos = () => TodoModel.find({});
++
++exports.getTodoById = (todoId) => TodoModel.findById(todoId);
++
++exports.updateTodo = (todoId, todoData) => TodoModel.findByIdAndUpdate(todoId, todoData, {
++    new: true,
++    useFindAndModify: false
++});
++
++exports.deleteTodo = (todoId) => TodoModel.findByIdAndDelete(todoId);
+diff --git b/src/modules/todos/todos.routes.js b/src/modules/todos/todos.routes.js
+new file mode 100644
+index 0000000..5a9b4c0
+--- /dev/null
++++ b/src/modules/todos/todos.routes.js
+@@ -0,0 +1,14 @@
++'use strict';
++
++const express = require('express');
++const todosController = require('./todos.controller');
++
++const router = express.Router();
++
++router.post('/', todosController.createTodo);
++router.get('/', todosController.getTodos);
++router.get('/:todoId', todosController.getTodoById);
++router.put('/:todoId', todosController.updateTodo);
++router.delete('/:todoId', todosController.deleteTodo);
++
++module.exports = router;
+diff --git b/src/modules/todos/todos.service.js b/src/modules/todos/todos.service.js
+new file mode 100644
+index 0000000..23ed049
+--- /dev/null
++++ b/src/modules/todos/todos.service.js
+@@ -0,0 +1,13 @@
++'use strict';
++
++const todosRepository = require('./todos.repository');
++
++exports.createTodo = (todoData) => todosRepository.createTodo(todoData);
++
++exports.getTodos = () => todosRepository.getTodos();
++
++exports.getTodoById = (todoId) => todosRepository.getTodoById(todoId);
++
++exports.updateTodo = (todoId, todoData) => todosRepository.updateTodo(todoId, todoData);
++
++exports.deleteTodo = (todoId) => todosRepository.deleteTodo(todoId);
+diff --git b/tests/todos.characterization.test.js b/tests/todos.characterization.test.js
+new file mode 100644
+index 0000000..6f9c76d
+--- /dev/null
++++ b/tests/todos.characterization.test.js
+@@ -0,0 +1,218 @@
++'use strict';
++
++const request = require('supertest');
++
++jest.mock('../mongodb/mongodb.connect', () => ({
++    connect: jest.fn()
++}));
++
++jest.mock('../model/todo.model', () => ({
++    create: jest.fn(),
++    find: jest.fn(),
++    findById: jest.fn(),
++    findByIdAndUpdate: jest.fn(),
++    findByIdAndDelete: jest.fn()
++}));
++
++const app = require('../app');
++const TodoModel = require('../model/todo.model');
++
++const ENDPOINT_URL = '/todos/';
++const TODO_ID = '611d3beb3d30a0879a00a000';
++const NEW_TODO = { title: 'Characterize create todo', done: false };
++const UPDATED_TODO = { title: 'Characterize update todo', done: true };
++const EXISTING_TODO = { _id: TODO_ID, title: 'Existing todo', done: false };
++const VALIDATION_MESSAGE = 'Todo validation failed: done: Path `done` is required.';
++
++const HTTP_CODE_200_OK = 200;
++const HTTP_CODE_201_OF_CREATED = 201;
++const HTTP_CODE_404_OF_NOT_FOUND = 404;
++const HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR = 500;
++
++beforeEach(() => {
++    jest.resetAllMocks();
++});
++
++describe('Todos route characterization: POST ' + ENDPOINT_URL, () => {
++
++    it('responds 201 with the document created by TodoModel.create', async () => {
++        const createdTodo = Object.assign({ _id: TODO_ID }, NEW_TODO);
++        TodoModel.create.mockResolvedValue(createdTodo);
++
++        const response = await request(app)
++            .post(ENDPOINT_URL)
++            .send(NEW_TODO);
++
++        expect(TodoModel.create).toHaveBeenCalledTimes(1);
++        expect(TodoModel.create).toHaveBeenCalledWith(NEW_TODO);
++        expect(response.statusCode).toBe(HTTP_CODE_201_OF_CREATED);
++        expect(response.body).toEqual(createdTodo);
++    });
++
++    it('responds 500 with the validation error message when create rejects', async () => {
++        TodoModel.create.mockRejectedValue(new Error(VALIDATION_MESSAGE));
++
++        const response = await request(app)
++            .post(ENDPOINT_URL)
++            .send({ title: 'Missing done property' });
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(response.body).toEqual({ message: VALIDATION_MESSAGE });
++    });
++
++});
++
++describe('Todos route characterization: GET ' + ENDPOINT_URL, () => {
++
++    it('responds 200 with all todos returned by TodoModel.find({})', async () => {
++        const todos = [EXISTING_TODO];
++        TodoModel.find.mockResolvedValue(todos);
++
++        const response = await request(app).get(ENDPOINT_URL);
++
++        expect(TodoModel.find).toHaveBeenCalledWith({});
++        expect(response.statusCode).toBe(HTTP_CODE_200_OK);
++        expect(response.body).toEqual(todos);
++    });
++
++    it('responds 200 with an empty array when no todos exist', async () => {
++        TodoModel.find.mockResolvedValue([]);
++
++        const response = await request(app).get(ENDPOINT_URL);
++
++        expect(response.statusCode).toBe(HTTP_CODE_200_OK);
++        expect(response.body).toEqual([]);
++    });
++
++    it('responds 500 when TodoModel.find rejects', async () => {
++        TodoModel.find.mockRejectedValue(new Error('Error finding'));
++
++        const response = await request(app).get(ENDPOINT_URL);
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(response.body).toEqual({ message: 'Error finding' });
++    });
++
++});
++
++describe('Todos route characterization: GET ' + ENDPOINT_URL + ':todoId', () => {
++
++    it('responds 200 with the todo returned by TodoModel.findById', async () => {
++        TodoModel.findById.mockResolvedValue(EXISTING_TODO);
++
++        const response = await request(app).get(ENDPOINT_URL + TODO_ID);
++
++        expect(TodoModel.findById).toHaveBeenCalledWith(TODO_ID);
++        expect(response.statusCode).toBe(HTTP_CODE_200_OK);
++        expect(response.body).toEqual(EXISTING_TODO);
++    });
++
++    it('responds 404 with an empty body when the todo does not exist', async () => {
++        TodoModel.findById.mockResolvedValue(null);
++
++        const response = await request(app).get(ENDPOINT_URL + TODO_ID);
++
++        expect(TodoModel.findById).toHaveBeenCalledWith(TODO_ID);
++        expect(response.statusCode).toBe(HTTP_CODE_404_OF_NOT_FOUND);
++        expect(response.text).toBe('');
++    });
++
++    it('responds 500 when TodoModel.findById rejects', async () => {
++        TodoModel.findById.mockRejectedValue(new Error('error finding todoModel'));
++
++        const response = await request(app).get(ENDPOINT_URL + TODO_ID);
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(response.body).toEqual({ message: 'error finding todoModel' });
++    });
++
++});
++
++describe('Todos route characterization: PUT ' + ENDPOINT_URL + ':todoId', () => {
++
++    it('responds 200 with the document updated by TodoModel.findByIdAndUpdate', async () => {
++        const updatedTodo = Object.assign({ _id: TODO_ID }, UPDATED_TODO);
++        TodoModel.findByIdAndUpdate.mockResolvedValue(updatedTodo);
++
++        const response = await request(app)
++            .put(ENDPOINT_URL + TODO_ID)
++            .send(UPDATED_TODO);
++
++        expect(TodoModel.findByIdAndUpdate).toHaveBeenCalledWith(TODO_ID, UPDATED_TODO, {
++            new: true,
++            useFindAndModify: false
++        });
++        expect(response.statusCode).toBe(HTTP_CODE_200_OK);
++        expect(response.body).toEqual(updatedTodo);
++    });
++
++    it('responds 404 with an empty body when the todo does not exist', async () => {
++        TodoModel.findByIdAndUpdate.mockResolvedValue(null);
++
++        const response = await request(app)
++            .put(ENDPOINT_URL + TODO_ID)
++            .send(UPDATED_TODO);
++
++        expect(response.statusCode).toBe(HTTP_CODE_404_OF_NOT_FOUND);
++        expect(response.text).toBe('');
++    });
++
++    it('responds 500 when TodoModel.findByIdAndUpdate rejects', async () => {
++        TodoModel.findByIdAndUpdate.mockRejectedValue(new Error('Error updating'));
++
++        const response = await request(app)
++            .put(ENDPOINT_URL + TODO_ID)
++            .send(UPDATED_TODO);
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(response.body).toEqual({ message: 'Error updating' });
++    });
++
++});
++
++describe('Todos route characterization: DELETE ' + ENDPOINT_URL + ':todoId', () => {
++
++    it('responds 200 with the document removed by TodoModel.findByIdAndDelete', async () => {
++        TodoModel.findByIdAndDelete.mockResolvedValue(EXISTING_TODO);
++
++        const response = await request(app).delete(ENDPOINT_URL + TODO_ID);
++
++        expect(TodoModel.findByIdAndDelete).toHaveBeenCalledWith(TODO_ID);
++        expect(response.statusCode).toBe(HTTP_CODE_200_OK);
++        expect(response.body).toEqual(EXISTING_TODO);
++    });
++
++    it('responds 404 with an empty body when the todo does not exist', async () => {
++        TodoModel.findByIdAndDelete.mockResolvedValue(null);
++
++        const response = await request(app).delete(ENDPOINT_URL + TODO_ID);
++
++        expect(response.statusCode).toBe(HTTP_CODE_404_OF_NOT_FOUND);
++        expect(response.text).toBe('');
++    });
++
++    it('responds 500 when TodoModel.findByIdAndDelete rejects', async () => {
++        TodoModel.findByIdAndDelete.mockRejectedValue(new Error('Error deleting'));
++
++        const response = await request(app).delete(ENDPOINT_URL + TODO_ID);
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(response.body).toEqual({ message: 'Error deleting' });
++    });
++
++});
++
++describe('Todos route characterization: malformed JSON payloads', () => {
++
++    it('responds 500 without calling TodoModel.create when the POST body is not valid JSON', async () => {
++        const response = await request(app)
++            .post(ENDPOINT_URL)
++            .set('Content-Type', 'application/json')
++            .send('{bad json');
++
++        expect(response.statusCode).toBe(HTTP_CODE_500_OF_INTERNAL_SERVER_ERROR);
++        expect(typeof response.body.message).toBe('string');
++        expect(TodoModel.create).not.toHaveBeenCalled();
++    });
++
++});
