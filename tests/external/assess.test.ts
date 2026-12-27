@@ -5,6 +5,7 @@
  * External code is never installed or executed: only static analysis and static validation run.
  *
  *   npm run assess:external                 # assessment only, no AI, writes docs/external/results.json
+ *                                           # (set GITHUB_TOKEN if GitHub rate-limits you)
  *   TOOLBOX_EXTERNAL_AI=1 npm run assess:external
  *                                           # also generates Change Sets for ready candidates with the
  *                                           # configured AI provider and writes docs/external/runs/
@@ -62,16 +63,20 @@ type Row = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** Rewrite only the archive request so the default-branch download is pinned to `sha`. */
-function pinArchive(sha: string) {
+/**
+ * Rewrite only the archive request so the default-branch download is pinned to `sha`.
+ * Returns a check that fails if no archive request was pinned (e.g. the fetcher changed).
+ */
+function pinArchive(sha: string): () => boolean {
   const realFetch = globalThis.fetch;
+  let pinnedRequests = 0;
   vi.stubGlobal("fetch", (url: string | URL | Request, init?: RequestInit) => {
     const href = String(url);
-    const pinned = href.includes("/tarball/")
-      ? href.replace(/\/tarball\/.+$/, `/tarball/${sha}`)
-      : href;
-    return realFetch(pinned, init);
+    if (!href.includes("/tarball/")) return realFetch(href, init);
+    pinnedRequests += 1;
+    return realFetch(href.replace(/\/tarball\/.+$/, `/tarball/${sha}`), init);
   });
+  return () => pinnedRequests > 0;
 }
 
 function write(path: string, data: string) {
@@ -90,10 +95,14 @@ function patch(before: SourceSnapshot, after: SourceSnapshot): string {
       for (const file of snapshot.files.values()) write(join(root, dir, file.path), file.content);
     }
     try {
-      execFileSync("git", ["diff", "--no-index", "--no-color", "--no-prefix", "a", "b"], {
-        cwd: root,
-        encoding: "utf8",
-      });
+      execFileSync(
+        "git",
+        ["diff", "--no-index", "--no-color", "--no-prefix", "--no-renames", "a", "b"],
+        {
+          cwd: root,
+          encoding: "utf8",
+        },
+      );
       return "";
     } catch (error) {
       // git diff --no-index exits 1 when the trees differ.
@@ -176,20 +185,24 @@ it("records independent repository results at pinned commits", async () => {
   for (const [repository, sha] of REPOSITORIES) {
     const row: Row = { repository, sha, phase: "not_run" };
     rows.push(row);
-    pinArchive(sha);
+    const pinned = pinArchive(sha);
     const store = new RunStore();
     const client = `external:${repository}`;
     const result = await startAssessment({
       source: { type: "github", url: `https://github.com/${repository}` },
       clientKeyHash: client,
       store,
+      // Optional, read-only: raises GitHub's unauthenticated rate limit. Never written out.
+      githubToken: process.env.GITHUB_TOKEN,
     });
     vi.unstubAllGlobals();
     if (!result.ok) {
+      // Fetch errors such as GITHUB_RATE_LIMITED. Set GITHUB_TOKEN to raise the limit.
       row.phase = result.code;
       row.reasons = [result.message];
       continue;
     }
+    expect(pinned(), `${repository} archive was not pinned to ${sha}`).toBe(true);
     const run = result.run;
     row.phase = run.phase;
     if (run.phase === "eligibility_failed")
@@ -214,4 +227,6 @@ it("records independent repository results at pinned commits", async () => {
   }
   write(join(OUT, "results.json"), JSON.stringify(rows, null, 2) + "\n");
   expect(rows).toHaveLength(REPOSITORIES.length);
+  // Regression guard: the documented transformation target must stay ready.
+  expect(rows[0]?.phase).toBe("assessed");
 });
