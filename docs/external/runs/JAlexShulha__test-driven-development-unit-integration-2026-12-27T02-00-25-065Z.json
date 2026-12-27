@@ -1,0 +1,26 @@
+{
+  "repository": "JAlexShulha/test-driven-development-unit-integration",
+  "sha": "deec6701e934166b8c46354cf4955cb8cd36220b",
+  "candidate": "Todos",
+  "model": "claude-sonnet-5-6",
+  "generatedAt": "2026-12-27T02:00:25.065Z",
+  "outcome": "completed",
+  "stages": [
+    {
+      "stage": "behavior_capture",
+      "outcome": "passed",
+      "failedChecks": []
+    },
+    {
+      "stage": "domain_module",
+      "outcome": "passed",
+      "failedChecks": []
+    },
+    {
+      "stage": "integration_cleanup",
+      "outcome": "passed",
+      "failedChecks": []
+    }
+  ],
+  "runtime": "not_executed"
+}
