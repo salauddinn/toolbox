@@ -502,6 +502,20 @@ describe("static validation", () => {
     expect(result.checks.find((c) => c.id === "module-wired")?.detail).toBe(
       "unreachable:src/modules/orders/orders.controller.js,src/modules/orders/orders.service.js,src/modules/orders/orders.repository.js,src/modules/orders/orders.model.js",
     );
+
+    // Reaching the layers only through index.js does not count either.
+    const viaIndex = bypass.map((op) =>
+      op.type === "create" && op.path.endsWith("orders.routes.js")
+        ? { ...op, content: `require("./index");\n${op.content}` }
+        : op,
+    );
+    const indexed = applyOperationsToSnapshot(snapshot, viaIndex);
+    if (!indexed.ok) throw new Error("Could not apply index bypass");
+    expect(
+      validate(viaIndex, indexed.snapshot).checks.find((c) => c.id === "module-wired"),
+    ).toMatchObject({
+      outcome: "failed",
+    });
   });
 
   it("rejects double-failure fixture attempt 1 operations", async () => {

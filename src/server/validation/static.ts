@@ -791,6 +791,8 @@ export function validateChangeSetStatic(input: {
       while (queue.length > 0) {
         const from = queue.shift()!;
         for (const edge of graph.edges) {
+          // index.js requires every layer, so walking through it would hide a bypass.
+          if (edge.to === `${moduleRoot}/index.js`) continue;
           if (edge.from === from && !seen.has(edge.to)) {
             seen.add(edge.to);
             queue.push(edge.to);
@@ -846,7 +848,9 @@ export function validateChangeSetStatic(input: {
       // app did not. Compare with the original analysis so routes added by an earlier
       // stage are caught too. (Earlier stages may hold a module router whose mount the
       // route table cannot resolve yet, so they are not checked for additions.)
-      const original = new Set(input.analysis.routes.map((r) => `${r.method}|${r.path}`));
+      const original = new Set(
+        input.analysis.routes.map((r) => `${r.method}|${r.path.replace(/\/+/g, "/") || "/"}`),
+      );
       const added =
         input.stage.kind === "integration_cleanup"
           ? afterRouteTable.filter((r) => !original.has(`${r.method}|${r.path}`))
