@@ -20,6 +20,10 @@ Orders asks Payments for a quote. Payments calls back into Orders to count pendi
 
 [Read the code diff and walkthrough](docs/orders/README.md) · [Assessment screenshot](docs/orders/assessment.png) · [Review screenshot](docs/orders/payment-diff.png)
 
+## Does it work on another project?
+
+Of six independent repositories assessed, one qualified for refactoring. The original Todo app and **all three AI-generated patches passed the same nine integration tests** against local MongoDB. The tests also caught a deliberately stale update response. [See the results and reproduce the comparison](docs/external/README.md#todo-runtime-verification).
+
 ## Quick start
 
 Use Node.js 24.11+ and npm. The verification run uses the version pinned in [`.nvmrc`](.nvmrc) and requires `unzip` on macOS or Linux.
@@ -32,7 +36,7 @@ npm run dev
 
 Open [the local demo](http://localhost:3000/demo), select **Orders**, and confirm the candidate. Authorize each stage, review its diff and static checks, then accept or reject it. After four accepted stages, download the result ZIP. The demo uses the bundled fixture and makes no AI calls.
 
-The command-line comparison writes `reports/orders.json` and `reports/orders.zip` locally. It runs separately from the browser demo. ToolBox analyzes public GitHub repositories statically and never installs or executes their code.
+The command-line comparison writes `reports/orders.json` and `reports/orders.zip` locally. It runs separately from the browser demo. The web application analyzes public GitHub repositories statically and never installs or executes their code.
 
 **Supported inputs** are single-root CommonJS Express/Mongoose apps. TypeScript, ESM and chained `router.route()` registrations are outside the current transformation profile. [See the full requirements](#supported-repository-contract).
 
@@ -69,7 +73,7 @@ The Next.js application runs as one long-lived Node.js process. Active runs, sna
 ## Safety boundaries
 
 - Public GitHub repositories only; no user-supplied GitHub tokens.
-- External repositories are analyzed statically and are never installed or executed.
+- The web service and assessment command only analyze external code statically. The opt-in Todo experiment runs locally and accepts only the reviewed revision and patches.
 - Safety Screening and eligibility finish before repository content can reach the AI provider.
 - Repository text is delimited as untrusted data and never treated as model instructions.
 - The AI provider receives no tools, shell, network, or environment access.
@@ -100,8 +104,8 @@ These URLs are runtime inputs, not hard-coded product outcomes. ToolBox reruns e
 1. **Controlled four-stage success path:** `fixtures/controlled-example`
    The primary demo deliberately contains Orders, Payments, Users, and an Orders/Payments cycle.
 
-2. **External three-stage static transformation:** [JAlexShulha/test-driven-development-unit-integration](https://github.com/JAlexShulha/test-driven-development-unit-integration)
-   Use as a static-analysis example only. It expects remote MongoDB configuration and has no committed lockfile, so ToolBox does not execute it. See the [independent repository results](docs/external/README.md) for pinned commits, generated patches and what remains unverified.
+2. **Three-stage Todo refactor:** [JAlexShulha/test-driven-development-unit-integration](https://github.com/JAlexShulha/test-driven-development-unit-integration)
+   A separate [runtime check](docs/external/README.md#todo-runtime-verification) uses a temporary local database and a pinned dependency tree for this repository.
 
 3. **Transformation Readiness rejection:** [edignot/node-express-mongoDB-mongoose-jest-supertest-nock](https://github.com/edignot/node-express-mongoDB-mongoose-jest-supertest-nock)
    Its chained `router.route()` registration is outside the current transformation profile.
@@ -141,6 +145,7 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 | `npm run verify` | Run formatting, lint, typecheck, tests, and build |
 | `npm run verify:case-study` | Compare the controlled fixture and downloaded ZIP, then check a deliberately broken response |
 | `npm run verify:release` | Run verification, the Orders comparison and browser tests |
+| `npm run verify:todo` | Opt in to executing the pinned Todo app and three patches with local MongoDB on macOS |
 | `npm run assess:external` | Assess the pinned independent repositories (network required; set `TOOLBOX_EXTERNAL_AI=1` to also generate) |
 
 `GET /api/health` reports process liveness. The [GitHub Actions template](docs/orders.workflow.yml) describes an optional separate comparison job.
