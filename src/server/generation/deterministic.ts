@@ -476,7 +476,7 @@ module.exports = {
       };
 
       const moduleRequire = new RegExp(
-        `require\\(['"][^'"]*${moduleRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}['"]\\)`,
+        `require\\(['"](?:\\.\\.?/)+${moduleRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/index(?:\\.js)?)?['"]\\)`,
         "g",
       );
       for (const legacy of input.candidate.files) {

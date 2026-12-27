@@ -299,4 +299,31 @@ module.exports = app;
     expect(analysis.routes.some((r) => r.path === "/items")).toBe(true);
     expect(analysis.routes.some((r) => r.path === "/dyn")).toBe(false);
   });
+
+  it("joins the mount prefix even when a route path repeats it, as Express does", async () => {
+    const file = (path: string, content: string) =>
+      createRepositoryFile(assertNormalizedPath(path), content);
+    const analysis = await new ExpressAnalyzer().analyze([
+      file(
+        "package.json",
+        JSON.stringify({ main: "app.js", dependencies: { express: "4", mongoose: "7" } }),
+      ),
+      file(
+        "models/todo.js",
+        'const mongoose = require("mongoose");\nmodule.exports = mongoose.model("Todo", new mongoose.Schema({}));\n',
+      ),
+      file(
+        "app.js",
+        'const express = require("express");\nconst todos = require("./routes/todos");\nconst app = express();\napp.use("/todos", todos);\nmodule.exports = app;\n',
+      ),
+      file(
+        "routes/todos.js",
+        'const express = require("express");\nconst router = express.Router();\nrouter.get("/", (req, res) => res.json([]));\nrouter.get("/todos/:id", (req, res) => res.json({}));\nmodule.exports = router;\n',
+      ),
+    ]);
+    expect(analysis.routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
+      "get /todos/",
+      "get /todos/todos/:id",
+    ]);
+  });
 });

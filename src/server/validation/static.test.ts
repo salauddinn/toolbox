@@ -334,6 +334,89 @@ describe("static validation", () => {
     expect(result.structuredErrors).toContain("route_table_fingerprint_mismatch");
   });
 
+  it("rejects cleanup that adds a public route", async () => {
+    const baseSnapshot = loadFixtureSnapshot("controlled-example");
+    const files = [...baseSnapshot.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages[2];
+    const users = baseSnapshot.files.get(assertNormalizedPath("routes/users.js"))!;
+    const operations = [
+      {
+        type: "update" as const,
+        path: users.path,
+        content: users.content.replace(
+          "module.exports = router;",
+          'router.get("/extra", (_req, res) => res.json({}));\nmodule.exports = router;',
+        ),
+      },
+    ];
+    expect(operations[0]!.content).not.toBe(users.content);
+    const applied = applyOperationsToSnapshot(baseSnapshot, operations);
+    if (!applied.ok) throw new Error("Could not prepare added route");
+    const result = validateChangeSetStatic({
+      stage,
+      operations,
+      baseSnapshot,
+      candidateSnapshot: applied.snapshot,
+      analysis,
+      candidate,
+    });
+    const check = result.checks.find((c) => c.id === "preserve-routes");
+    expect(check?.outcome).toBe("failed");
+    expect(check?.detail).toBe("added:get /users/extra");
+  });
+
+  it("rejects cleanup whose module facade bypasses the module layers", async () => {
+    const baseSnapshot = loadFixtureSnapshot("controlled-example");
+    const files = [...baseSnapshot.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages[2];
+    const index = "src/modules/orders/index.js";
+    const withFacade = applyOperationsToSnapshot(baseSnapshot, [
+      {
+        type: "create",
+        path: assertNormalizedPath(index),
+        content: 'module.exports = { router: require("../../../routes/orders") };\n',
+      },
+      ...["routes", "controller", "service", "repository", "model"].map((layer) => ({
+        type: "create" as const,
+        path: assertNormalizedPath(`src/modules/orders/orders.${layer}.js`),
+        content: "module.exports = {};\n",
+      })),
+    ]);
+    if (!withFacade.ok) throw new Error("Could not prepare facade");
+    const moduleSnapshot = withFacade.snapshot;
+    const entry = moduleSnapshot.files.get(analysis.entryPath)!;
+    const operations = [
+      {
+        type: "update" as const,
+        path: entry.path,
+        content: entry.content.replace(
+          'require("./routes/orders")',
+          'require("./src/modules/orders").router',
+        ),
+      },
+    ];
+    expect(operations[0]!.content).not.toBe(entry.content);
+    const applied = applyOperationsToSnapshot(moduleSnapshot, operations);
+    if (!applied.ok) throw new Error("Could not apply facade rewiring");
+    const result = validateChangeSetStatic({
+      stage,
+      operations,
+      baseSnapshot: moduleSnapshot,
+      candidateSnapshot: applied.snapshot,
+      analysis,
+      candidate,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.checks.find((c) => c.id === "module-wired")?.outcome).toBe("failed");
+    expect(result.structuredErrors).toContain(
+      "module_layer_unreachable:src/modules/orders/orders.service.js",
+    );
+  });
+
   it("rejects double-failure fixture attempt 1 operations", async () => {
     const snapshot = loadFixtureSnapshot("controlled-example");
     const files = [...snapshot.files.values()];

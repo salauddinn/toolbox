@@ -61,7 +61,8 @@ export function buildStageInstructions(input: {
 }): string {
   const slug = domainSlug(input.candidate);
   const routes = input.candidate.routes
-    .map((r) => `${r.method.toUpperCase()} ${r.mountPrefix ?? ""}${r.path} @ ${r.file}:${r.line}`)
+    // Analysis paths already include the mount prefix.
+    .map((r) => `${r.method.toUpperCase()} ${r.path} @ ${r.file}:${r.line}`)
     .join("\n");
 
   const common = [

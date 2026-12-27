@@ -43,23 +43,24 @@ function domainFromRoutePath(routePath: string): string | null {
 }
 
 // Routes are usually plural (/todos) while models are singular (Todo).
-function clusterKey(name: string): string {
+// Return every spelling a name could share with its singular or plural form.
+function clusterAliases(name: string): string[] {
   const key = name.toLowerCase();
-  if (key.length > 3 && key.endsWith("ies")) return `${key.slice(0, -3)}y`;
-  if (key.length > 1 && key.endsWith("s") && !key.endsWith("ss")) return key.slice(0, -1);
-  return key;
+  const aliases = [key];
+  if (key.length > 3 && key.endsWith("ies")) aliases.push(`${key.slice(0, -3)}y`, key.slice(0, -1));
+  if (/(s|x|z|ch|sh)es$/.test(key)) aliases.push(key.slice(0, -2));
+  if (key.length > 1 && key.endsWith("s") && !key.endsWith("ss")) aliases.push(key.slice(0, -1));
+  return aliases;
 }
 
 function buildClusters(analysis: AnalysisResult): Cluster[] {
   const clusters = new Map<string, Cluster>();
 
   const ensure = (name: string): Cluster => {
-    const key = clusterKey(name);
-    let cluster = clusters.get(key);
-    if (!cluster) {
-      cluster = { name, routes: [], files: new Set(), modelNames: new Set() };
-      clusters.set(key, cluster);
-    }
+    const aliases = clusterAliases(name);
+    let cluster = aliases.map((alias) => clusters.get(alias)).find(Boolean);
+    if (!cluster) cluster = { name, routes: [], files: new Set(), modelNames: new Set() };
+    for (const alias of aliases) if (!clusters.has(alias)) clusters.set(alias, cluster);
     return cluster;
   };
 
@@ -81,8 +82,8 @@ function buildClusters(analysis: AnalysisResult): Cluster[] {
     cluster.files.add(model.file);
   }
 
-  // Only writes pull a file into a domain. A read elsewhere (e.g. a count from
-  // another router) is foreign access, not ownership.
+  // Writes pull a file into a domain. A read from an unrelated file (e.g. a count in
+  // another router) does not, so that file is not deleted or rewritten with the domain.
   for (const access of analysis.modelAccess) {
     if (access.kind !== "write") continue;
     const name = normalizeDomainName(access.modelName);
@@ -91,7 +92,21 @@ function buildClusters(analysis: AnalysisResult): Cluster[] {
     cluster.files.add(access.file);
   }
 
-  return [...clusters.values()].filter((c) => c.routes.length > 0 || c.modelNames.size > 0);
+  // A file that only reads the model still belongs to the domain when the domain's
+  // own routes import it (e.g. a query service behind GET /todos).
+  for (const access of analysis.modelAccess) {
+    if (access.kind !== "read") continue;
+    const cluster = clusters.get(normalizeDomainName(access.modelName).toLowerCase());
+    if (!cluster || cluster.files.has(access.file)) continue;
+    const routeFiles = new Set(cluster.routes.map((route) => route.file));
+    if (analysis.graph.edges.some((e) => routeFiles.has(e.from) && e.to === access.file)) {
+      cluster.files.add(access.file);
+    }
+  }
+
+  return [...new Set(clusters.values())].filter(
+    (c) => c.routes.length > 0 || c.modelNames.size > 0,
+  );
 }
 
 function scoreCluster(

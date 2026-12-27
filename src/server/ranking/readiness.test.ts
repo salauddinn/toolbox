@@ -143,7 +143,7 @@ describe("ranking and readiness", () => {
     }
   });
 
-  it("groups plural route mounts with their singular model and ignores foreign reads", async () => {
+  it("groups plural route mounts with their singular model, keeps imported readers and ignores foreign reads", async () => {
     // Shape found in JAlexShulha/test-driven-development-unit-integration@deec670.
     const file = (path: string, content: string): RepositoryFile => ({
       path: assertNormalizedPath(path),
@@ -179,7 +179,9 @@ describe("ranking and readiness", () => {
         [
           'const express = require("express");',
           'const todoController = require("../controllers/todo.controller");',
+          'const todoQueries = require("../services/todo.queries");',
           "const router = express.Router();",
+          'router.get("/count", todoQueries.count);',
           'router.post("/", todoController.createTodo);',
           'router.get("/", todoController.getTodos);',
           "module.exports = router;",
@@ -196,6 +198,16 @@ describe("ranking and readiness", () => {
           "  res.json({ todos: await TodoModel.countDocuments({}) });",
           "});",
           "module.exports = router;",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "services/todo.queries.js",
+        [
+          'const TodoModel = require("../model/todo.model");',
+          "exports.count = async (req, res) => {",
+          "  res.json({ count: await TodoModel.countDocuments({}) });",
+          "};",
           "",
         ].join("\n"),
       ),
@@ -234,9 +246,53 @@ describe("ranking and readiness", () => {
       "controllers/todo.controller.js",
       "model/todo.model.js",
       "routes/todo.routes.js",
+      "services/todo.queries.js",
     ]);
     if (!todos) return;
     expect(evaluateCandidateReadiness(todos, analysis, files).ready).toBe(true);
+  });
+
+  it.each([
+    ["movies", "Movie"],
+    ["addresses", "Address"],
+    ["statuses", "Status"],
+    ["boxes", "Box"],
+    ["categories", "Category"],
+  ])("groups /%s routes with the %s model", async (mount, modelName) => {
+    const file = (path: string, content: string): RepositoryFile => ({
+      path: assertNormalizedPath(path),
+      content,
+      sizeBytes: Buffer.byteLength(content),
+    });
+    const analysis = await new ExpressAnalyzer().analyze([
+      file(
+        "package.json",
+        JSON.stringify({ main: "app.js", dependencies: { express: "4", mongoose: "7" } }),
+      ),
+      file(
+        "app.js",
+        `const express = require("express");\nconst r = require("./routes/r");\nconst app = express();\napp.use("/${mount}", r);\nmodule.exports = app;\n`,
+      ),
+      file(
+        "routes/r.js",
+        [
+          'const express = require("express");',
+          'const M = require("../models/m");',
+          "const router = express.Router();",
+          'router.post("/", async (req, res) => res.json(await M.create(req.body)));',
+          "module.exports = router;",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "models/m.js",
+        `const mongoose = require("mongoose");\nconst M = mongoose.model("${modelName}", new mongoose.Schema({ a: String }));\nmodule.exports = M;\n`,
+      ),
+    ]);
+    const candidates = rankDomainCandidates(analysis).candidates;
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.primaryModel?.modelName).toBe(modelName);
+    expect(candidates[0]?.routes).toHaveLength(1);
   });
 
   it("is reproducible for the same snapshot", async () => {

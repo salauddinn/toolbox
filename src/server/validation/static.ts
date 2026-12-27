@@ -776,6 +776,26 @@ export function validateChangeSetStatic(input: {
     if (facadeOk) {
       checks.push(pass("public-facade", "External readers use public module facade"));
     }
+
+    // The app must actually run through the module layers. A facade that keeps serving
+    // the legacy controller, or inlines handlers, leaves routes/service/repository dead.
+    const { entryReachable } = buildDependencyGraph(candidateFiles, entryPath);
+    const layers = ["routes", "controller", "service", "repository", "model"].map(
+      (layer) => `${moduleRoot}/${slug}.${layer}.js`,
+    );
+    const unwired = layers.filter((path) => !entryReachable.has(path as typeof entryPath));
+    if (unwired.length > 0) {
+      checks.push(
+        fail(
+          "module-wired",
+          "Every Domain Module layer must be reachable from the application entry",
+          `unreachable:${unwired.join(",")}`,
+        ),
+      );
+      structuredErrors.push(...unwired.map((path) => `module_layer_unreachable:${path}`));
+    } else {
+      checks.push(pass("module-wired", "Application entry reaches every Domain Module layer"));
+    }
   }
 
   // 6. Route/schema preservation for production-touching stages
@@ -800,12 +820,33 @@ export function validateChangeSetStatic(input: {
     if (beforeRouteTable.length > 0) {
       const afterSet = new Set(afterRouteTable.map((r) => `${r.method}|${r.path}`));
       const missing = beforeRouteTable.filter((r) => !afterSet.has(`${r.method}|${r.path}`));
-      if (missing.length > 0 && beforeRoutes !== afterRoutes) {
+      // Cleanup settles the public surface, so it must not add endpoints either. Earlier
+      // stages may hold a module router whose mount the route table cannot resolve yet.
+      const served = (files: typeof baseFiles) => {
+        const { entryReachable } = buildDependencyGraph(files, entryPath);
+        return extractRouteTable(
+          files.filter((file) => entryReachable.has(file.path)),
+          entryPath,
+        );
+      };
+      const beforeSet = new Set(served(baseFiles).map((r) => `${r.method}|${r.path}`));
+      const added =
+        input.stage.kind === "integration_cleanup"
+          ? served(candidateFiles).filter((r) => !beforeSet.has(`${r.method}|${r.path}`))
+          : [];
+      if ((missing.length > 0 || added.length > 0) && beforeRoutes !== afterRoutes) {
+        const list = (routes: typeof missing) =>
+          routes.map((m) => `${m.method} ${m.path}`).join(",");
         checks.push(
           fail(
             "preserve-routes",
             "Public route methods and paths must be preserved",
-            `missing:${missing.map((m) => `${m.method} ${m.path}`).join(",")}`,
+            [
+              missing.length ? `missing:${list(missing)}` : "",
+              added.length ? `added:${list(added)}` : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
           ),
         );
         structuredErrors.push("route_table_fingerprint_mismatch");
