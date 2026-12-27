@@ -1,3 +1,4 @@
+import { isDemoOnly } from "@/server/demo-mode";
 import {
   beginLoading,
   markAssessed,
@@ -112,6 +113,21 @@ export async function startAssessment(input: {
 }): Promise<AssessResult> {
   const store = input.store ?? globalRunStore;
 
+  const demoOnly = isDemoOnly();
+  if (
+    demoOnly &&
+    (input.source.type !== "fixture" || input.source.fixtureId !== "controlled-example")
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEMO_ONLY",
+      message: "This demo only accepts the controlled example",
+    };
+  }
+
+  // Free expired slots before the limiter can reject a new session.
+  store.evictExpired();
   const limit = globalRateLimiter.tryStart(input.clientKeyHash);
   if (!limit.ok) {
     return {
@@ -141,7 +157,7 @@ export async function startAssessment(input: {
 
   const sourceLabel =
     input.source.type === "fixture"
-      ? input.source.demo
+      ? demoOnly || input.source.demo
         ? `demo:${input.source.fixtureId}`
         : `fixture:${input.source.fixtureId}`
       : input.source.url;
@@ -164,7 +180,7 @@ export async function startAssessment(input: {
     let snapshot;
     if (input.source.type === "fixture") {
       snapshot = loadFixtureSnapshot(input.source.fixtureId);
-      if (input.source.demo) {
+      if (demoOnly || input.source.demo) {
         snapshot = { ...snapshot, sourceLabel };
       }
     } else {

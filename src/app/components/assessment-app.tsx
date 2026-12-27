@@ -395,6 +395,12 @@ export function AssessmentApp({ demo = false }: { demo?: boolean }) {
           actions={headerActions}
           footer={outcomeFooter}
         >
+          {demo && run && (
+            <p className="mb-4 text-sm text-text-secondary">
+              Bundled Express example · No GitHub or AI calls.{" "}
+              {run.phase === "assessed" && "Select Orders to follow the four-stage walkthrough."}
+            </p>
+          )}
           {!run ? (
             demo ? (
               <section
@@ -410,7 +416,7 @@ export function AssessmentApp({ demo = false }: { demo?: boolean }) {
                       id="demo-start-heading"
                       className="text-[15px] font-semibold text-text-primary"
                     >
-                      Preparing the controlled example
+                      {busy ? "Preparing the controlled example" : "Orders demo"}
                     </h2>
                   </div>
                   <span className="tb-chip tb-chip-accent">deterministic</span>
@@ -423,12 +429,16 @@ export function AssessmentApp({ demo = false }: { demo?: boolean }) {
                   {blockedStart ? (
                     <div className="space-y-3 rounded-md border border-border-subtle bg-surface-inset p-3">
                       <p className="text-[13px] text-text-secondary">
-                        You already have an active run in this browser. Open the work console to
-                        finish or end it, then return to the demo.
+                        Another run is active in this browser. Ending it discards its changes.
                       </p>
-                      <Link href="/app" className="tb-btn tb-btn-secondary">
-                        Open work console
-                      </Link>
+                      <button
+                        type="button"
+                        className="tb-btn tb-btn-secondary"
+                        disabled={busy}
+                        onClick={() => void assessment.replacePreviousRun()}
+                      >
+                        End previous run and restart demo
+                      </button>
                     </div>
                   ) : error ? (
                     <div
@@ -444,10 +454,18 @@ export function AssessmentApp({ demo = false }: { demo?: boolean }) {
                         Try demo again
                       </button>
                     </div>
-                  ) : (
+                  ) : busy ? (
                     <p className="tb-mono text-[11px] text-text-quiet" aria-live="polite">
-                      {busy ? "loading → safety → eligibility → analyze → rank…" : "starting demo…"}
+                      Checking the example and ranking domains…
                     </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void startFixture()}
+                      className="tb-btn tb-btn-primary"
+                    >
+                      Restart demo
+                    </button>
                   )}
                 </div>
               </section>
@@ -627,6 +645,7 @@ export function AssessmentApp({ demo = false }: { demo?: boolean }) {
                 <div className="space-y-6">
                   {stagePlanStages.length > 0 && stageIndex != null ? (
                     <StagePlanView
+                      demo={demo}
                       stages={stagePlanStages}
                       stageIndex={stageIndex}
                       phase={run.phase as StageOperationPhase}

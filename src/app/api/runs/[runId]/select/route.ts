@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { RunId } from "@/core/run-state";
 import { bindClientFromRequest } from "@/server/http/bound-client";
-import { guardStateChangingRequest } from "@/server/http/request-guards";
+import { readMutation } from "@/server/http/request-guards";
 import { withSessionCookie } from "@/server/http/session";
 import { selectDomainCandidate } from "@/server/workflow/select";
 import { toPublicRunView } from "@/server/workflow/public-view";
@@ -12,19 +12,11 @@ type Params = { params: Promise<{ runId: string }> };
  * POST /api/runs/:runId/select — confirm Domain Candidate and plan sequence.
  */
 export async function POST(request: Request, { params }: Params) {
-  const guard = guardStateChangingRequest(request);
-  if (guard) return guard;
+  const mutation = await readMutation(request);
+  if (!mutation.ok) return mutation.response;
 
   const { runId } = await params;
-  let body: { candidateId?: string; modernizationIntent?: string };
-  try {
-    body = (await request.json()) as { candidateId?: string; modernizationIntent?: string };
-  } catch {
-    return NextResponse.json(
-      { ok: false, code: "INVALID_JSON", message: "Request body must be JSON" },
-      { status: 400 },
-    );
-  }
+  const { body } = mutation;
 
   if (typeof body.candidateId !== "string" || body.candidateId.length === 0) {
     return NextResponse.json(

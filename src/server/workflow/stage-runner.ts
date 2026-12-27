@@ -1,3 +1,4 @@
+import { isDemoOnly } from "@/server/demo-mode";
 import { randomBytes } from "node:crypto";
 import type { ChangeSet, FileOperation } from "@/core/changes";
 import type { RunId, RunState } from "@/core/run-state";
@@ -16,7 +17,7 @@ import {
 import { assertNormalizedPath } from "@/core/paths";
 import type { ValidationReport } from "@/core/validation";
 import type { AiProvider } from "@/server/ai/provider";
-import { createConfiguredAiProvider, OpenAiCompatibleProvider } from "@/server/ai/provider";
+import { createConfiguredAiProvider } from "@/server/ai/provider";
 import { generateDeterministicOperations } from "@/server/generation/deterministic";
 import { buildStageInstructions, buildUntrustedBlock } from "@/server/generation/prompts";
 import { applyOperationsToSnapshot } from "@/server/snapshot/apply";
@@ -32,7 +33,9 @@ function changeSetId(): string {
   return `cs_${randomBytes(8).toString("hex")}`;
 }
 
-function shouldUseDeterministicGeneration(): boolean {
+function shouldUseDeterministicGeneration(sourceLabel: string, override?: boolean): boolean {
+  if (isDemoOnly() || sourceLabel === "demo:controlled-example") return true;
+  if (override !== undefined) return override;
   return (
     process.env.TOOLBOX_DETERMINISTIC_GENERATION === "1" ||
     process.env.NODE_ENV === "test" ||
@@ -81,8 +84,7 @@ type ValidatingRun = Extract<RunState, { phase: "validating" }>;
 
 async function produceOperations(input: {
   run: GenRun;
-  provider: AiProvider;
-  deterministic: boolean;
+  provider: AiProvider | undefined;
   repairErrors?: readonly string[];
 }): Promise<
   | { ok: true; operations: FileOperation[]; attempt: 1 | 2 }
@@ -92,7 +94,7 @@ async function produceOperations(input: {
   const files = [...input.run.snapshot.files.values()];
   const attempt: 1 | 2 = input.run.phase === "repairing" ? 2 : 1;
 
-  if (input.deterministic) {
+  if (!input.provider) {
     const operations = generateDeterministicOperations({
       stage,
       candidate: input.run.selectedCandidate,
@@ -198,20 +200,14 @@ export async function authorizeAndGenerate(
   store.set(run);
   const generationRun = run as GenRun;
 
-  const deterministic =
-    input.forceDeterministic ??
-    (shouldUseDeterministicGeneration() ||
-      generationRun.snapshot.sourceLabel === "demo:controlled-example");
-  // A no-AI demo intentionally does not validate or load provider credentials.
-  const provider =
-    input.provider ??
-    (deterministic ? new OpenAiCompatibleProvider() : createConfiguredAiProvider());
-
+  const deterministic = shouldUseDeterministicGeneration(
+    generationRun.snapshot.sourceLabel,
+    input.forceDeterministic,
+  );
   return runGenerateValidateLoop({
     run: generationRun,
     store,
-    provider,
-    deterministic,
+    provider: deterministic ? undefined : (input.provider ?? createConfiguredAiProvider()),
   });
 }
 
@@ -254,14 +250,11 @@ export async function retryRolledBackStageGeneration(input: {
   const priorReport = retrying.validationReport;
   const run = retrying as GenRun;
   store.set(run);
-  const deterministic =
-    shouldUseDeterministicGeneration() || run.snapshot.sourceLabel === "demo:controlled-example";
-  const provider = deterministic ? new OpenAiCompatibleProvider() : createConfiguredAiProvider();
+  const deterministic = shouldUseDeterministicGeneration(run.snapshot.sourceLabel);
   return runGenerateValidateLoop({
     run,
     store,
-    provider,
-    deterministic,
+    provider: deterministic ? undefined : createConfiguredAiProvider(),
     priorReport,
   });
 }
@@ -346,8 +339,7 @@ export function continueRolledBackStageWithKnownBlocker(input: {
 async function runGenerateValidateLoop(input: {
   run: GenRun;
   store: RunStore;
-  provider: AiProvider;
-  deterministic: boolean;
+  provider: AiProvider | undefined;
   priorReport?: ValidationReport;
 }): Promise<StageActionResult> {
   let run: RunState = input.run;
@@ -357,7 +349,6 @@ async function runGenerateValidateLoop(input: {
   const produced = await produceOperations({
     run: genRun,
     provider: input.provider,
-    deterministic: input.deterministic,
     repairErrors:
       genRun.phase === "repairing"
         ? genRun.validationReport.attempts.flatMap((a) => a.structuredErrors ?? [])
@@ -473,7 +464,6 @@ async function runGenerateValidateLoop(input: {
       changeSet: { ...changeSet, status: "validation_failed" },
       report,
       provider: input.provider,
-      deterministic: input.deterministic,
     });
   }
 
@@ -558,7 +548,6 @@ async function runGenerateValidateLoop(input: {
     changeSet: { ...changeSet, status: "validation_failed" },
     report,
     provider: input.provider,
-    deterministic: input.deterministic,
   });
 }
 
@@ -567,8 +556,7 @@ async function handleValidationFailure(input: {
   store: RunStore;
   changeSet: ChangeSet;
   report: ValidationReport;
-  provider: AiProvider;
-  deterministic: boolean;
+  provider: AiProvider | undefined;
 }): Promise<StageActionResult> {
   const { store, changeSet, report } = input;
   let run: GenRun | ValidatingRun = input.run;
@@ -603,7 +591,6 @@ async function handleValidationFailure(input: {
       run: repairing.state as GenRun,
       store,
       provider: input.provider,
-      deterministic: input.deterministic,
       priorReport: report,
     });
   }
@@ -821,8 +808,7 @@ export async function validateInjectedOperations(input: {
       store,
       changeSet: { ...changeSet, status: "validation_failed" },
       report,
-      provider: new OpenAiCompatibleProvider(),
-      deterministic: true,
+      provider: undefined,
     });
   }
 
@@ -900,16 +886,6 @@ export async function validateInjectedOperations(input: {
     store,
     changeSet: { ...changeSet, status: "validation_failed" },
     report,
-    provider: {
-      async generate() {
-        return {
-          ok: false,
-          code: "PROVIDER_TRANSPORT",
-          message: "injected path should not call provider",
-          retryable: false,
-        };
-      },
-    },
-    deterministic: true,
+    provider: undefined,
   });
 }

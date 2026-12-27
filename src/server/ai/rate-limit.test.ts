@@ -52,3 +52,16 @@ describe("rate limiter and client key", () => {
     expect(limiter.tryStart("a").ok).toBe(true);
   });
 });
+
+it("bounds hourly client records and recycles expired quotas", () => {
+  let now = 0;
+  const limiter = new RateLimiter({ maxTrackedClients: 1 }, () => now);
+  expect(limiter.tryStart("a").ok).toBe(true);
+  limiter.release("a");
+  expect(limiter.tryAuthorize("a").ok).toBe(true);
+  expect(limiter.tryStart("b").ok).toBe(false);
+  expect(limiter.tryAuthorize("b").ok).toBe(false);
+  now += 3600001;
+  expect(limiter.tryStart("b").ok).toBe(true);
+  expect(limiter.tryAuthorize("b").ok).toBe(true);
+});

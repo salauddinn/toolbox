@@ -1,3 +1,4 @@
+import { isDemoOnly } from "@/server/demo-mode";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SiteFooter } from "./components/shell/site-footer";
@@ -14,6 +15,9 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+// Read the deployment policy at runtime, including in prebuilt Docker images.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "ToolBox — Evidence-backed domain modularization",
@@ -34,9 +38,9 @@ export default function RootLayout({
           Skip to main content
         </a>
         <div className="flex min-h-screen flex-col bg-canvas-paper text-text-primary">
-          <SiteHeader />
+          <SiteHeader demoOnly={isDemoOnly()} />
           {children}
-          <SiteFooter />
+          <SiteFooter demoOnly={isDemoOnly()} />
         </div>
       </body>
     </html>

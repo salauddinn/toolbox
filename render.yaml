@@ -6,15 +6,7 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
-      - key: AI_BASE_URL
-        sync: false
-      - key: AI_API_KEY
-        sync: false
-      - key: AI_MODEL
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
+      - key: TOOLBOX_DEMO_ONLY
+        value: "1"
       - key: TOOLBOX_SESSION_SECRET
         generateValue: true
-      - key: TOOLBOX_DETERMINISTIC_GENERATION
-        value: "0"

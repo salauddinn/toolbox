@@ -7,6 +7,8 @@ export type RateLimitConfig = {
   maxActiveRunsProcess: number;
   /** Authorize/generate calls per client per hour (AI spend control). */
   maxAuthorizesPerHour: number;
+  /** Bound distinct session keys retained per hourly counter. */
+  maxTrackedClients: number;
 };
 
 export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
@@ -14,6 +16,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   maxActiveRunsPerClient: 1,
   maxActiveRunsProcess: 5,
   maxAuthorizesPerHour: 12,
+  maxTrackedClients: 4096,
 };
 
 type StartRecord = { timestamps: number[] };
@@ -35,9 +38,8 @@ export class RateLimiter {
   }
 
   tryStart(clientKeyHash: string): { ok: true } | { ok: false; code: string; message: string } {
-    this.prune(clientKeyHash);
-    const record = this.starts.get(clientKeyHash) ?? { timestamps: [] };
-    if (record.timestamps.length >= this.config.maxStartsPerHour) {
+    const record = this.windowFor(this.starts, clientKeyHash);
+    if (!record || record.timestamps.length >= this.config.maxStartsPerHour) {
       return {
         ok: false,
         code: "RATE_LIMIT_STARTS",
@@ -71,9 +73,8 @@ export class RateLimiter {
    * Gate AI generation / authorize calls to limit provider spend.
    */
   tryAuthorize(clientKeyHash: string): { ok: true } | { ok: false; code: string; message: string } {
-    this.pruneAuthorizes(clientKeyHash);
-    const record = this.authorizes.get(clientKeyHash) ?? { timestamps: [] };
-    if (record.timestamps.length >= this.config.maxAuthorizesPerHour) {
+    const record = this.windowFor(this.authorizes, clientKeyHash);
+    if (!record || record.timestamps.length >= this.config.maxAuthorizesPerHour) {
       return {
         ok: false,
         code: "RATE_LIMIT_AUTHORIZE",
@@ -88,25 +89,24 @@ export class RateLimiter {
   release(clientKeyHash: string): void {
     const active = this.activeByClient.get(clientKeyHash) ?? 0;
     if (active > 0) {
-      this.activeByClient.set(clientKeyHash, active - 1);
+      if (active === 1) this.activeByClient.delete(clientKeyHash);
+      else this.activeByClient.set(clientKeyHash, active - 1);
       this.processActive = Math.max(0, this.processActive - 1);
     }
   }
 
-  private prune(clientKeyHash: string): void {
+  private windowFor(records: Map<string, StartRecord>, key: string): StartRecord | undefined {
     const hourAgo = this.now() - 60 * 60 * 1000;
-    const record = this.starts.get(clientKeyHash);
-    if (!record) return;
-    record.timestamps = record.timestamps.filter((t) => t >= hourAgo);
-    this.starts.set(clientKeyHash, record);
-  }
-
-  private pruneAuthorizes(clientKeyHash: string): void {
-    const hourAgo = this.now() - 60 * 60 * 1000;
-    const record = this.authorizes.get(clientKeyHash);
-    if (!record) return;
-    record.timestamps = record.timestamps.filter((t) => t >= hourAgo);
-    this.authorizes.set(clientKeyHash, record);
+    const existing = records.get(key);
+    if (existing) return { timestamps: existing.timestamps.filter((t) => t >= hourAgo) };
+    if (records.size >= this.config.maxTrackedClients) {
+      // Never evict a live quota just because another client arrived.
+      for (const [client, record] of records) {
+        if (record.timestamps.every((t) => t < hourAgo)) records.delete(client);
+      }
+      if (records.size >= this.config.maxTrackedClients) return undefined;
+    }
+    return { timestamps: [] };
   }
 
   /** Test helper. */

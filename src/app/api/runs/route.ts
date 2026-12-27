@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { guardStateChangingRequest } from "@/server/http/request-guards";
+import { readMutation } from "@/server/http/request-guards";
 import { bindClientFromRequest } from "@/server/http/bound-client";
 import { withSessionCookie } from "@/server/http/session";
 import { startAssessment } from "@/server/workflow/assess";
@@ -17,25 +17,14 @@ const FIXTURE_IDS = new Set<FixtureId>([
   "ambiguous-package-manager",
 ]);
 
-type StartBody =
-  { source: "fixture"; fixtureId: string; demo?: boolean } | { source: "github"; url: string };
-
 /**
  * POST /api/runs — start Modernization Assessment (no AI).
  */
 export async function POST(request: Request) {
-  const guard = guardStateChangingRequest(request);
-  if (guard) return guard;
+  const mutation = await readMutation(request);
+  if (!mutation.ok) return mutation.response;
 
-  let body: StartBody;
-  try {
-    body = (await request.json()) as StartBody;
-  } catch {
-    return NextResponse.json(
-      { ok: false, code: "INVALID_JSON", message: "Request body must be JSON" },
-      { status: 400 },
-    );
-  }
+  const { body } = mutation;
 
   const bound = bindClientFromRequest(request);
   const respond = (response: NextResponse) => withSessionCookie(response, bound.setCookie);

@@ -56,7 +56,6 @@ export class RunStore {
   }
 
   create(clientKeyHash: string): RunState {
-    this.evictExpired();
     if (this.activeCount() >= this.maxActiveRuns) {
       throw new Error("RUN_CAPACITY: maximum active runs reached for this process");
     }
@@ -117,7 +116,7 @@ export class RunStore {
     return this.now() - last > this.ttlMs;
   }
 
-  private evictExpired(): void {
+  evictExpired(): void {
     for (const [id, state] of this.runs) {
       if (this.isExpired(state)) {
         if (holdsRunCapacity(state)) {

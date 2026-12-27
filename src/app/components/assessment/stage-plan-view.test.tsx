@@ -281,7 +281,7 @@ describe("OperationStatusView status truths", () => {
     );
     expect(screen.getByTestId("indeterminate-progress")).toBeTruthy();
     expect(screen.getByTestId("authorize-progress-steps").textContent).toMatch(
-      /AI generating bounded Change Set/i,
+      /Generating bounded Change Set/i,
     );
     expect(screen.getByTestId("progress-elapsed").textContent).toMatch(/working/i);
     expect(screen.getByTestId("no-fabricated-progress").textContent).toMatch(/No percentage/);
@@ -302,7 +302,7 @@ describe("OperationStatusView status truths", () => {
       "durable-generating",
     );
     expect(screen.getByTestId("durable-operation-terminal").textContent).toMatch(
-      /AI generating bounded Change Set/i,
+      /Generating bounded Change Set/i,
     );
     expect(screen.getByTestId("indeterminate-progress")).toBeTruthy();
     expect(screen.queryByTestId("accept-change-set-button")).toBeNull();
