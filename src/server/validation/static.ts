@@ -776,25 +776,47 @@ export function validateChangeSetStatic(input: {
     if (facadeOk) {
       checks.push(pass("public-facade", "External readers use public module facade"));
     }
+  }
 
-    // The app must actually run through the module layers. A facade that keeps serving
-    // the legacy controller, or inlines handlers, leaves routes/service/repository dead.
-    const { entryReachable } = buildDependencyGraph(candidateFiles, entryPath);
-    const layers = ["routes", "controller", "service", "repository", "model"].map(
-      (layer) => `${moduleRoot}/${slug}.${layer}.js`,
-    );
-    const unwired = layers.filter((path) => !entryReachable.has(path as typeof entryPath));
+  // The app must actually run through the module layers: entry → routes, then
+  // routes → controller → service → repository → model. Requiring every layer from
+  // index.js is not enough; a router that still calls the legacy controller leaves
+  // the rest dead.
+  if (input.stage.kind === "domain_module" || input.stage.kind === "integration_cleanup") {
+    const graph = buildDependencyGraph(candidateFiles, entryPath);
+    const layer = (name: string) => `${moduleRoot}/${slug}.${name}.js`;
+    const reachableFrom = (start: string) => {
+      const seen = new Set<string>([start]);
+      const queue = [start];
+      while (queue.length > 0) {
+        const from = queue.shift()!;
+        for (const edge of graph.edges) {
+          if (edge.from === from && !seen.has(edge.to)) {
+            seen.add(edge.to);
+            queue.push(edge.to);
+          }
+        }
+      }
+      return seen;
+    };
+    const fromRoutes = reachableFrom(layer("routes"));
+    const unwired = [
+      ...(graph.entryReachable.has(layer("routes") as typeof entryPath) ? [] : [layer("routes")]),
+      ...["controller", "service", "repository", "model"]
+        .map(layer)
+        .filter((path) => !fromRoutes.has(path)),
+    ];
     if (unwired.length > 0) {
       checks.push(
         fail(
           "module-wired",
-          "Every Domain Module layer must be reachable from the application entry",
+          "The entry must reach the module router, and the router must reach every layer below it",
           `unreachable:${unwired.join(",")}`,
         ),
       );
       structuredErrors.push(...unwired.map((path) => `module_layer_unreachable:${path}`));
     } else {
-      checks.push(pass("module-wired", "Application entry reaches every Domain Module layer"));
+      checks.push(pass("module-wired", "Requests flow through every Domain Module layer"));
     }
   }
 
@@ -820,21 +842,16 @@ export function validateChangeSetStatic(input: {
     if (beforeRouteTable.length > 0) {
       const afterSet = new Set(afterRouteTable.map((r) => `${r.method}|${r.path}`));
       const missing = beforeRouteTable.filter((r) => !afterSet.has(`${r.method}|${r.path}`));
-      // Cleanup settles the public surface, so it must not add endpoints either. Earlier
-      // stages may hold a module router whose mount the route table cannot resolve yet.
-      const served = (files: typeof baseFiles) => {
-        const { entryReachable } = buildDependencyGraph(files, entryPath);
-        return extractRouteTable(
-          files.filter((file) => entryReachable.has(file.path)),
-          entryPath,
-        );
-      };
-      const beforeSet = new Set(served(baseFiles).map((r) => `${r.method}|${r.path}`));
+      // Cleanup settles the public surface, so it must not serve any endpoint the original
+      // app did not. Compare with the original analysis so routes added by an earlier
+      // stage are caught too. (Earlier stages may hold a module router whose mount the
+      // route table cannot resolve yet, so they are not checked for additions.)
+      const original = new Set(input.analysis.routes.map((r) => `${r.method}|${r.path}`));
       const added =
         input.stage.kind === "integration_cleanup"
-          ? served(candidateFiles).filter((r) => !beforeSet.has(`${r.method}|${r.path}`))
+          ? afterRouteTable.filter((r) => !original.has(`${r.method}|${r.path}`))
           : [];
-      if ((missing.length > 0 || added.length > 0) && beforeRoutes !== afterRoutes) {
+      if ((missing.length > 0 && beforeRoutes !== afterRoutes) || added.length > 0) {
         const list = (routes: typeof missing) =>
           routes.map((m) => `${m.method} ${m.path}`).join(",");
         checks.push(

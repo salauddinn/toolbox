@@ -93,14 +93,19 @@ function buildClusters(analysis: AnalysisResult): Cluster[] {
   }
 
   // A file that only reads the model still belongs to the domain when the domain's
-  // own routes import it (e.g. a query service behind GET /todos).
-  for (const access of analysis.modelAccess) {
-    if (access.kind !== "read") continue;
-    const cluster = clusters.get(normalizeDomainName(access.modelName).toLowerCase());
-    if (!cluster || cluster.files.has(access.file)) continue;
-    const routeFiles = new Set(cluster.routes.map((route) => route.file));
-    if (analysis.graph.edges.some((e) => routeFiles.has(e.from) && e.to === access.file)) {
-      cluster.files.add(access.file);
+  // own files import it (e.g. a query service behind GET /todos, called by the
+  // route or its controller). Repeat until no more files join.
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const access of analysis.modelAccess) {
+      if (access.kind !== "read") continue;
+      const cluster = clusters.get(normalizeDomainName(access.modelName).toLowerCase());
+      if (!cluster || cluster.routes.length === 0 || cluster.files.has(access.file)) continue;
+      if (analysis.graph.edges.some((e) => cluster.files.has(e.from) && e.to === access.file)) {
+        cluster.files.add(access.file);
+        grew = true;
+      }
     }
   }
 

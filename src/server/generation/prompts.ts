@@ -61,8 +61,15 @@ export function buildStageInstructions(input: {
 }): string {
   const slug = domainSlug(input.candidate);
   const routes = input.candidate.routes
-    // Analysis paths already include the mount prefix.
-    .map((r) => `${r.method.toUpperCase()} ${r.path} @ ${r.file}:${r.line}`)
+    // Analysis paths already include the mount prefix. Show the router-relative path too,
+    // so a router mounted at the prefix is not given the prefix twice.
+    .map((r) => {
+      const prefix = r.mountPrefix && r.mountPrefix !== "/" ? r.mountPrefix.replace(/\/$/, "") : "";
+      const local =
+        prefix && r.path.startsWith(prefix) ? r.path.slice(prefix.length) || "/" : r.path;
+      const mount = prefix ? ` (router path "${local}" mounted at "${prefix}")` : "";
+      return `${r.method.toUpperCase()} ${r.path}${mount} @ ${r.file}:${r.line}`;
+    })
     .join("\n");
 
   const common = [
@@ -93,6 +100,8 @@ export function buildStageInstructions(input: {
         `  index.js, ${slug}.routes.js, ${slug}.controller.js, ${slug}.service.js, ${slug}.repository.js, ${slug}.model.js`,
         "Public index.js must be the only external entry (module.exports facade).",
         "Dependency direction: routes → controller → service → repository → model.",
+        `Requests must flow through every layer: ${slug}.routes.js requires ./${slug}.controller, the controller requires ./${slug}.service, the service requires ./${slug}.repository, and the repository requires ./${slug}.model. Validation fails if any layer is unreachable from ${slug}.routes.js.`,
+        `Only ${slug}.model.js may require the existing Mongoose model file; it should re-export that model so the model name and collection stay unchanged.`,
         `Require sibling files INSIDE the module by their local relative name only, prefixed with "./" and no directory segments, e.g. index.js requires "./${slug}.routes", "./${slug}.routes" requires "./${slug}.controller", and so on down the chain. Never require a module file by its repository path (e.g. "./src/modules/${slug}") — that does not resolve.`,
         `Any require that targets a file OUTSIDE the module (a repository-root file such as the existing model or another route file) MUST use exactly ${moduleDirDepth} ascending segments ("${rootPrefix}<path-from-repository-root>"), because the module files sit ${moduleDirDepth} directories below the repository root. Do not use "./" or fewer segments for repository-root files.`,
         "Update route registration in the app entry to use the new module public entry.",
@@ -134,6 +143,8 @@ export function buildStageInstructions(input: {
         "Rewire remaining supported consumers to import the Domain Module through its public index.js facade only.",
         'For any file that already exists, emit an "update" operation; use "create" only for files that do not yet exist.',
         "Every route listed above (each HTTP method and path) must remain registered after rewiring; do not remove or rename existing route registrations.",
+        "Do not register any new route. The app must serve exactly the routes listed above.",
+        `The app entry must mount the module router (src/modules/${slug}/${slug}.routes.js via index.js). Do not serve the routes through legacy route or controller files.`,
         "Delete only selected-domain legacy files that are superseded and provably unreferenced.",
         "Preserve HTTP methods, paths, Mongoose schemas, and collection names.",
         'Return JSON {"operations":[...]} only.',

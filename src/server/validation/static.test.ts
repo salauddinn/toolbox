@@ -417,6 +417,93 @@ describe("static validation", () => {
     );
   });
 
+  it("rejects cleanup when an earlier stage added a public route", async () => {
+    const source = loadFixtureSnapshot("controlled-example");
+    const files = [...source.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages[2];
+    const users = source.files.get(assertNormalizedPath("routes/users.js"))!;
+    // Simulates a route the domain_module stage slipped in, now part of cleanup's base.
+    const earlier = applyOperationsToSnapshot(source, [
+      {
+        type: "update",
+        path: users.path,
+        content: users.content.replace(
+          "module.exports = router;",
+          'router.get("/users/:id", (_req, res) => res.json({}));\nmodule.exports = router;',
+        ),
+      },
+    ]);
+    if (!earlier.ok) throw new Error("Could not prepare earlier stage");
+    const baseSnapshot = earlier.snapshot;
+    const entry = baseSnapshot.files.get(analysis.entryPath)!;
+    const operations = [
+      { type: "update" as const, path: entry.path, content: `${entry.content}\n// cleanup\n` },
+    ];
+    const applied = applyOperationsToSnapshot(baseSnapshot, operations);
+    if (!applied.ok) throw new Error("Could not apply cleanup");
+    const result = validateChangeSetStatic({
+      stage,
+      operations,
+      baseSnapshot,
+      candidateSnapshot: applied.snapshot,
+      analysis,
+      candidate,
+    });
+    const check = result.checks.find((c) => c.id === "preserve-routes");
+    expect(check?.outcome).toBe("failed");
+    expect(check?.detail).toBe("added:get /users/users/:id");
+  });
+
+  it("rejects a domain module whose router skips the module layers", async () => {
+    const snapshot = loadFixtureSnapshot("controlled-example");
+    const files = [...snapshot.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages.find(
+      (s) => s.kind === "domain_module",
+    )!;
+    const generated = generateDeterministicOperations({ stage, candidate, analysis, files });
+    const valid = applyOperationsToSnapshot(snapshot, generated);
+    if (!valid.ok) throw new Error("Could not apply generated module");
+    const validate = (operations: typeof generated, candidateSnapshot: typeof snapshot) =>
+      validateChangeSetStatic({
+        stage,
+        operations,
+        baseSnapshot: snapshot,
+        candidateSnapshot,
+        analysis,
+        candidate,
+      });
+    expect(
+      validate(generated, valid.snapshot).checks.find((c) => c.id === "module-wired"),
+    ).toMatchObject({
+      outcome: "passed",
+    });
+
+    // index.js still requires service, repository and model, but the router bypasses them.
+    const bypass = generated.map((op) =>
+      op.type === "create" && op.path.endsWith("orders.routes.js")
+        ? {
+            ...op,
+            content: op.content.replace(
+              'require("./orders.controller")',
+              "{ list: (_q, r) => r.json({}), get: (_q, r) => r.json({}), create: (_q, r) => r.json({}), cancel: (_q, r) => r.json({}) }",
+            ),
+          }
+        : op,
+    );
+    expect(bypass).not.toEqual(generated);
+    const applied = applyOperationsToSnapshot(snapshot, bypass);
+    if (!applied.ok) throw new Error("Could not apply bypass");
+    const result = validate(bypass, applied.snapshot);
+    expect(result.passed).toBe(false);
+    expect(result.checks.find((c) => c.id === "module-wired")?.detail).toBe(
+      "unreachable:src/modules/orders/orders.controller.js,src/modules/orders/orders.service.js,src/modules/orders/orders.repository.js,src/modules/orders/orders.model.js",
+    );
+  });
+
   it("rejects double-failure fixture attempt 1 operations", async () => {
     const snapshot = loadFixtureSnapshot("controlled-example");
     const files = [...snapshot.files.values()];

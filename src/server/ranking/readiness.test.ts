@@ -212,9 +212,19 @@ describe("ranking and readiness", () => {
         ].join("\n"),
       ),
       file(
+        "services/todo.search.js",
+        [
+          'const TodoModel = require("../model/todo.model");',
+          "exports.run = async (req, res) => res.json(await TodoModel.find({ done: false }));",
+          "",
+        ].join("\n"),
+      ),
+      file(
         "controllers/todo.controller.js",
         [
           'const TodoModel = require("../model/todo.model");',
+          'const search = require("../services/todo.search");',
+          "exports.search = search.run;",
           "exports.createTodo = async (req, res) => {",
           "  res.status(201).json(await TodoModel.create(req.body));",
           "};",
@@ -247,6 +257,7 @@ describe("ranking and readiness", () => {
       "model/todo.model.js",
       "routes/todo.routes.js",
       "services/todo.queries.js",
+      "services/todo.search.js",
     ]);
     if (!todos) return;
     expect(evaluateCandidateReadiness(todos, analysis, files).ready).toBe(true);
