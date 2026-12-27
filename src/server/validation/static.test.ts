@@ -93,6 +93,41 @@ describe("static validation", () => {
     expect(result.checks.some((c) => c.outcome === "not_executed")).toBe(true);
   });
 
+  it("resolves relative requires of existing JSON files", async () => {
+    const source = loadFixtureSnapshot("controlled-example");
+    const withJson = applyOperationsToSnapshot(source, [
+      {
+        type: "create",
+        path: assertNormalizedPath("tests/mock-data/order.json"),
+        content: '{ "userId": "u1", "total": 5 }\n',
+      },
+    ]);
+    if (!withJson.ok) throw new Error("Could not add JSON fixture");
+    const snapshot = withJson.snapshot;
+    const files = [...snapshot.files.values()];
+    const analysis = await createExpressAnalyzer().analyze(files);
+    const candidate = rankDomainCandidates(analysis).candidates.find((c) => c.id === "orders")!;
+    const stage = planModernizationSequence({ candidate, analysis, files }).requiredStages[0];
+    const operations = generateDeterministicOperations({ stage, candidate, analysis, files }).map(
+      (op) =>
+        op.type === "create"
+          ? { ...op, content: `const order = require("./mock-data/order.json");\n${op.content}` }
+          : op,
+    );
+    const applied = applyOperationsToSnapshot(snapshot, operations);
+    if (!applied.ok) throw new Error("Could not apply behaviour capture");
+    const result = validateChangeSetStatic({
+      stage,
+      operations,
+      baseSnapshot: snapshot,
+      candidateSnapshot: applied.snapshot,
+      analysis,
+      candidate,
+    });
+    expect(result.checks.find((c) => c.id === "resolve-requires")?.outcome).toBe("passed");
+    expect(result.passed).toBe(true);
+  });
+
   it("accepts the controlled composition-root factory repair", async () => {
     const { validate } = await controlledCycleRepair();
     const result = validate();

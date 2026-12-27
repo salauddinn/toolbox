@@ -42,11 +42,19 @@ function domainFromRoutePath(routePath: string): string | null {
   return normalizeDomainName(first);
 }
 
+// Routes are usually plural (/todos) while models are singular (Todo).
+function clusterKey(name: string): string {
+  const key = name.toLowerCase();
+  if (key.length > 3 && key.endsWith("ies")) return `${key.slice(0, -3)}y`;
+  if (key.length > 1 && key.endsWith("s") && !key.endsWith("ss")) return key.slice(0, -1);
+  return key;
+}
+
 function buildClusters(analysis: AnalysisResult): Cluster[] {
   const clusters = new Map<string, Cluster>();
 
   const ensure = (name: string): Cluster => {
-    const key = name.toLowerCase();
+    const key = clusterKey(name);
     let cluster = clusters.get(key);
     if (!cluster) {
       cluster = { name, routes: [], files: new Set(), modelNames: new Set() };
@@ -73,7 +81,10 @@ function buildClusters(analysis: AnalysisResult): Cluster[] {
     cluster.files.add(model.file);
   }
 
+  // Only writes pull a file into a domain. A read elsewhere (e.g. a count from
+  // another router) is foreign access, not ownership.
   for (const access of analysis.modelAccess) {
+    if (access.kind !== "write") continue;
     const name = normalizeDomainName(access.modelName);
     const cluster = ensure(name);
     cluster.modelNames.add(access.modelName);

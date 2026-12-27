@@ -569,7 +569,10 @@ export function validateChangeSetStatic(input: {
   }
 
   // 4. Resolve relative requires for changed files
-  const fileSet = new Set(candidateFiles.filter((f) => f.path.endsWith(".js")).map((f) => f.path));
+  // Node resolves exact .json requests too (e.g. test fixtures under mock-data/).
+  const fileSet = new Set(
+    candidateFiles.filter((f) => /\.(js|json)$/.test(f.path)).map((f) => f.path),
+  );
   let resolveOk = true;
   for (const file of candidateFiles) {
     if (!file.path.endsWith(".js")) continue;

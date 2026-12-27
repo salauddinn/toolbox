@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadFixtureSnapshot } from "@/fixtures/load-fixture";
 import { ExpressAnalyzer } from "@/server/analysis/express-analyzer";
+import { assertNormalizedPath } from "@/core/paths";
+import type { RepositoryFile } from "@/core/repository";
 import { rankDomainCandidates } from "./candidates";
 import {
   evaluateAllCandidateReadiness,
@@ -139,6 +141,102 @@ describe("ranking and readiness", () => {
         );
       }
     }
+  });
+
+  it("groups plural route mounts with their singular model and ignores foreign reads", async () => {
+    // Shape found in JAlexShulha/test-driven-development-unit-integration@deec670.
+    const file = (path: string, content: string): RepositoryFile => ({
+      path: assertNormalizedPath(path),
+      content,
+      sizeBytes: Buffer.byteLength(content),
+    });
+    const files = [
+      file(
+        "package.json",
+        JSON.stringify({
+          main: "server.js",
+          scripts: { test: "jest" },
+          dependencies: { express: "^4.18.0", mongoose: "^7.0.0" },
+          devDependencies: { jest: "^29.0.0", supertest: "^6.0.0" },
+        }),
+      ),
+      file("server.js", 'const app = require("./app");\napp.listen(3000);\n'),
+      file(
+        "app.js",
+        [
+          'const express = require("express");',
+          'const todoRoutes = require("./routes/todo.routes");',
+          'const statsRoutes = require("./routes/stats.routes");',
+          "const app = express();",
+          'app.use("/todos", todoRoutes);',
+          'app.use("/stats", statsRoutes);',
+          "module.exports = app;",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "routes/todo.routes.js",
+        [
+          'const express = require("express");',
+          'const todoController = require("../controllers/todo.controller");',
+          "const router = express.Router();",
+          'router.post("/", todoController.createTodo);',
+          'router.get("/", todoController.getTodos);',
+          "module.exports = router;",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "routes/stats.routes.js",
+        [
+          'const express = require("express");',
+          'const TodoModel = require("../model/todo.model");',
+          "const router = express.Router();",
+          'router.get("/", async (req, res) => {',
+          "  res.json({ todos: await TodoModel.countDocuments({}) });",
+          "});",
+          "module.exports = router;",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "controllers/todo.controller.js",
+        [
+          'const TodoModel = require("../model/todo.model");',
+          "exports.createTodo = async (req, res) => {",
+          "  res.status(201).json(await TodoModel.create(req.body));",
+          "};",
+          "exports.getTodos = async (req, res) => {",
+          "  res.status(200).json(await TodoModel.find({}));",
+          "};",
+          "",
+        ].join("\n"),
+      ),
+      file(
+        "model/todo.model.js",
+        [
+          'const mongoose = require("mongoose");',
+          "const TodoSchema = new mongoose.Schema({ title: String, done: Boolean });",
+          'const TodoModel = mongoose.model("Todo", TodoSchema);',
+          "module.exports = TodoModel;",
+          "",
+        ].join("\n"),
+      ),
+      file("tests/todo.test.js", 'const request = require("supertest");\n'),
+    ];
+    const analysis = await new ExpressAnalyzer().analyze(files);
+    const ranking = rankDomainCandidates(analysis);
+    const matches = ranking.candidates.filter((c) => c.name.toLowerCase().startsWith("todo"));
+    expect(matches).toHaveLength(1);
+    const todos = matches[0];
+    expect(todos?.primaryModel?.modelName).toBe("Todo");
+    expect(todos?.files).toEqual([
+      "controllers/todo.controller.js",
+      "model/todo.model.js",
+      "routes/todo.routes.js",
+    ]);
+    if (!todos) return;
+    expect(evaluateCandidateReadiness(todos, analysis, files).ready).toBe(true);
   });
 
   it("is reproducible for the same snapshot", async () => {
