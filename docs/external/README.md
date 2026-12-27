@@ -2,7 +2,7 @@
 
 ToolBox was run against six public Express repositories that it doesn't control, each pinned to a specific commit. Every repository counts toward the totals, including the ones ToolBox rejected.
 
-External code was never installed or run. Results come from static analysis and static validation only. Runtime behavior for these repositories is **unverified**.
+The assessment used static analysis for all six repositories. A separate [runtime comparison](#todo-runtime-verification) ran the Todo application and its three refactors against local MongoDB. The other five repositories were never executed.
 
 | | Count |
 | --- | ---: |
@@ -10,13 +10,13 @@ External code was never installed or run. Results come from static analysis and 
 | Passed eligibility and Safety Screening | 3 |
 | Had a candidate ready for transformation | 1 |
 | Completed every stage with static validation passing | 1 (3 of 3 AI runs) |
-| Behavior verified at runtime | 0 |
+| Tested against a local database | 1 (baseline and all three patches) |
 
 ## Per-repository outcome
 
 | Repository | Commit | Outcome | Why |
 | --- | --- | --- | --- |
-| [JAlexShulha/test-driven-development-unit-integration](https://github.com/JAlexShulha/test-driven-development-unit-integration/tree/deec6701e934166b8c46354cf4955cb8cd36220b) | `deec670` | **Transformed (static only)** | `Todos` candidate ready. Three-stage plan completed in 3 of 3 AI runs. |
+| [JAlexShulha/test-driven-development-unit-integration](https://github.com/JAlexShulha/test-driven-development-unit-integration/tree/deec6701e934166b8c46354cf4955cb8cd36220b) | `deec670` | **Runtime tests passed** | `Todos` candidate ready. Three-stage plan completed in 3 of 3 AI runs. |
 | [edignot/node-express-mongoDB-mongoose-jest-supertest-nock](https://github.com/edignot/node-express-mongoDB-mongoose-jest-supertest-nock/tree/0b4809a897818faa2954e911ad272fd2c84e8df2) | `0b4809a` | Not ready | Uses chained `router.route()` registration, a direct `require()` mount and an unsupported CRUD method. Zero routes extracted. |
 | [tsmx/nodejs-tutorial](https://github.com/tsmx/nodejs-tutorial/tree/a63096acf373939d5ad36abbac34cd1ac140738d) | `a63096a` | Not ready | Routes are registered through a wrapper factory that ToolBox's route extraction doesn't follow, so it finds no routes. |
 | [gothinkster/node-express-realworld-example-app](https://github.com/gothinkster/node-express-realworld-example-app/tree/30b68e1e881462b2f4164ea09ab4c4f5699c7b0b) | `30b68e1` | Ineligible | TypeScript source with no Mongoose dependency. |
@@ -47,17 +47,37 @@ A manual review compared all three patches with the [original controller](https:
 
 All three patches apply cleanly to the pinned commit with `git apply`.
 
-### Why runtime is unverified
+## Todo runtime verification
 
-This repository's integration tests connect to the author's hosted MongoDB Atlas cluster (`mongodb/mongodb.connect.js`, password from `PASSWORD_TO_REMOTE_MONGO_DATA_BASE`). It also has no lockfile, so installing it would pull unpinned third-party code. ToolBox doesn't execute external repositories. To verify runtime behavior, run the repository's own suite before and after applying a patch, inside an isolated environment you control:
+The [recorded run](todo-runtime.json) used the original app at [`deec670`](https://github.com/JAlexShulha/test-driven-development-unit-integration/tree/deec6701e934166b8c46354cf4955cb8cd36220b) and each of the three saved patches applied separately. All four versions passed the **same nine upstream integration tests** against a disposable MongoDB 7.0.26 instance on Node 24.24.0. The suite covers list, lookup, create, update, delete, missing IDs and invalid input.
 
-```bash
-git clone https://github.com/JAlexShulha/test-driven-development-unit-integration && cd test-driven-development-unit-integration
-git checkout deec6701e934166b8c46354cf4955cb8cd36220b
-# point mongodb/mongodb.connect.js at a disposable local MongoDB first
-npm install && npm test          # baseline
-git apply /path/to/run.patch && npm test   # a patch from runs/ above
+| Passing tests | Baseline | Patch 1 | Patch 2 | Patch 3 |
+| --- | ---: | ---: | ---: | ---: |
+| [Upstream HTTP integration tests](https://github.com/JAlexShulha/test-driven-development-unit-integration/blob/deec6701e934166b8c46354cf4955cb8cd36220b/tests/integration/todo.controller.int.test.js), unchanged | 9 | 9 | 9 | 9 |
+| [Additional persistence and routing tests](../../tests/todo-runtime/persistence.cjs) | 2 | 2 | 2 | 2 |
+| Controller unit tests shipped with that version | 24 | 24 | 24 | 24 |
+| Original unit assertions pointed at the extracted controller | — | 24 | 24 | 24 |
+| Generated tests with mocked model calls | — | 13 | 13 | 15 |
+
+The two extra checks read back the stored documents after create, update and delete, verify the root response and reject a duplicated route prefix. The unit suites overlap. Patch 1 changes its unit test file, and patches 2 and 3 still test the legacy controller. The additional copy changes only the original controller import so every patch runs the same 24 assertions against the extracted code.
+
+**Failure check.** In a temporary copy of patch 1, the runner changes Mongoose's `new: true` to `new: false`. The write still succeeds, but PUT returns the old document. The upstream PUT test failed and the other eight integration tests passed. The runner requires this failure.
+
+### Reproduce locally
+
+From the ToolBox root on macOS with Git, npm, [the pinned Node version](../../.nvmrc) and `sandbox-exec`, run:
+
+```sh
+npm run verify:todo
 ```
+
+This opt-in command downloads and executes a **specific reviewed repository and three pinned patches**. On Apple Silicon it downloads a temporary MongoDB binary and verifies the archive checksum. To use an existing binary, set `MONGOD` to its path. On Intel Macs provide that path or put `mongod` on your PATH. No database credentials or AI keys are needed.
+
+The [runner](../../tests/todo-runtime/verify.mjs) checks patch hashes, fetches the exact upstream revision and installs dependencies with lifecycle scripts disabled using a [separate lockfile](../../tests/todo-runtime/package-lock.json) because upstream has none. It checks that the integration test and its fixtures are identical across copies.
+
+In each temporary copy, a [local connector](../../tests/todo-runtime/local-connection.cjs) replaces the author's Atlas connection and seeds a fresh database with the row the integration suite expects. A [loopback server](../../tests/todo-runtime/loopback.cjs) serves the app to Supertest. Jest runs in separate processes with a minimal environment, restricted file access and loopback-only networking. The runner stops MongoDB and removes its temporary files after the comparison.
+
+Inspect `reports/todo-runtime.json` for the results and SHA-256 digests. The original AI run reports still say `not_executed` because generation only performed static checks. This later experiment covers the tested behavior of these revisions with local MongoDB. It does not cover the Atlas connection, production workloads or the other five repositories. The web service and the normal release check never run this experiment.
 
 ## Bugs these runs exposed
 

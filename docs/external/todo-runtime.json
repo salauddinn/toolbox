@@ -1,0 +1,62 @@
+{
+  "source": "https://github.com/JAlexShulha/test-driven-development-unit-integration.git",
+  "revision": "deec6701e934166b8c46354cf4955cb8cd36220b",
+  "node": "v24.24.0",
+  "mongodb": "db version v7.0.26",
+  "lockSha256": "4f548447fd74a5c48e26aa961a52e47df3c65693fea4179cd656e3272e89d595",
+  "integrationSha256": "9855e9f466b7a8f1cf579d9df96911fb0963f799e060ab47c68ad7cf419560dd",
+  "persistenceSha256": "d2a493afdbd30464a4cb3b15e3058248e79cfe11201c11fdd76e03eadd26bc4d",
+  "results": [
+    {
+      "version": "baseline",
+      "patchSha256": null,
+      "originalUnitFile": true,
+      "passed": {
+        "persistence.test.js": 2,
+        "todo.controller.int.test.js": 9,
+        "todo.controller.test.js": 24
+      }
+    },
+    {
+      "version": "patch1",
+      "patchSha256": "242d9bf46551a09f36a5e33953534f5433df12585a9ecb0c2a9ee2cb5177656a",
+      "originalUnitFile": false,
+      "passed": {
+        "extracted.test.js": 24,
+        "persistence.test.js": 2,
+        "todo.controller.int.test.js": 9,
+        "todo.controller.test.js": 24,
+        "todos.characterization.test.js": 13
+      }
+    },
+    {
+      "version": "patch2",
+      "patchSha256": "e983dfe033557daee1769222f1b5307694fcc6f2983cae347d2a9db6dd224fc8",
+      "originalUnitFile": true,
+      "passed": {
+        "extracted.test.js": 24,
+        "persistence.test.js": 2,
+        "todo.controller.int.test.js": 9,
+        "todo.controller.test.js": 24,
+        "todos.characterization.test.js": 13
+      }
+    },
+    {
+      "version": "patch3",
+      "patchSha256": "9d25bd6a1e58353baa1a238cd97d0862788b16768745753c5714039cf9e42852",
+      "originalUnitFile": true,
+      "passed": {
+        "extracted.test.js": 24,
+        "persistence.test.js": 2,
+        "todo.controller.int.test.js": 9,
+        "todo.controller.test.js": 24,
+        "todos.characterization.test.js": 15
+      }
+    }
+  ],
+  "negativeControl": {
+    "patch": 1,
+    "change": "new: false",
+    "rejectedBy": "/todos/ PUT/todos/"
+  }
+}
