@@ -2,7 +2,7 @@
 
 Extract one domain from a tangled Express app while keeping it in the same deployment. ToolBox traces imports and model writes, shows the evidence behind each candidate, and lets you review each change before accepting it.
 
-**[Orders case study](docs/orders/README.md)** · [Before-and-after results](docs/orders/verification.json) · [Run the demo locally](#quick-start)
+**[Orders case study](docs/orders/README.md)** · [Before-and-after results](docs/orders/verification.json) · [Independent repository results](docs/external/README.md) · [Run the demo locally](#quick-start)
 
 ## Can we break a circular import without changing the API?
 
@@ -101,7 +101,7 @@ These URLs are runtime inputs, not hard-coded product outcomes. ToolBox reruns e
    The primary demo deliberately contains Orders, Payments, Users, and an Orders/Payments cycle.
 
 2. **External three-stage static transformation:** [JAlexShulha/test-driven-development-unit-integration](https://github.com/JAlexShulha/test-driven-development-unit-integration)
-   Use as a static-analysis example only. It expects remote MongoDB configuration and has no committed lockfile, so ToolBox does not execute it.
+   Use as a static-analysis example only. It expects remote MongoDB configuration and has no committed lockfile, so ToolBox does not execute it. See the [independent repository results](docs/external/README.md) for pinned commits, generated patches and what remains unverified.
 
 3. **Transformation Readiness rejection:** [edignot/node-express-mongoDB-mongoose-jest-supertest-nock](https://github.com/edignot/node-express-mongoDB-mongoose-jest-supertest-nock)
    Its chained `router.route()` registration is outside the current transformation profile.
@@ -141,6 +141,7 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 | `npm run verify` | Run formatting, lint, typecheck, tests, and build |
 | `npm run verify:case-study` | Compare the controlled fixture and downloaded ZIP, then check a deliberately broken response |
 | `npm run verify:release` | Run verification, the Orders comparison and browser tests |
+| `npm run assess:external` | Assess the pinned independent repositories (network required; set `TOOLBOX_EXTERNAL_AI=1` to also generate) |
 
 `GET /api/health` reports process liveness. The [GitHub Actions template](docs/orders.workflow.yml) describes an optional separate comparison job.
 

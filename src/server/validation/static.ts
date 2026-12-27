@@ -569,7 +569,10 @@ export function validateChangeSetStatic(input: {
   }
 
   // 4. Resolve relative requires for changed files
-  const fileSet = new Set(candidateFiles.filter((f) => f.path.endsWith(".js")).map((f) => f.path));
+  // Node resolves exact .json requests too (e.g. test fixtures under mock-data/).
+  const fileSet = new Set(
+    candidateFiles.filter((f) => /\.(js|json)$/.test(f.path)).map((f) => f.path),
+  );
   let resolveOk = true;
   for (const file of candidateFiles) {
     if (!file.path.endsWith(".js")) continue;
@@ -775,6 +778,50 @@ export function validateChangeSetStatic(input: {
     }
   }
 
+  // The app must actually run through the module layers: entry → routes, then
+  // routes → controller → service → repository → model. Requiring every layer from
+  // index.js is not enough; a router that still calls the legacy controller leaves
+  // the rest dead.
+  if (input.stage.kind === "domain_module" || input.stage.kind === "integration_cleanup") {
+    const graph = buildDependencyGraph(candidateFiles, entryPath);
+    const layer = (name: string) => `${moduleRoot}/${slug}.${name}.js`;
+    const reachableFrom = (start: string) => {
+      const seen = new Set<string>([start]);
+      const queue = [start];
+      while (queue.length > 0) {
+        const from = queue.shift()!;
+        for (const edge of graph.edges) {
+          // index.js requires every layer, so walking through it would hide a bypass.
+          if (edge.to === `${moduleRoot}/index.js`) continue;
+          if (edge.from === from && !seen.has(edge.to)) {
+            seen.add(edge.to);
+            queue.push(edge.to);
+          }
+        }
+      }
+      return seen;
+    };
+    const fromRoutes = reachableFrom(layer("routes"));
+    const unwired = [
+      ...(graph.entryReachable.has(layer("routes") as typeof entryPath) ? [] : [layer("routes")]),
+      ...["controller", "service", "repository", "model"]
+        .map(layer)
+        .filter((path) => !fromRoutes.has(path)),
+    ];
+    if (unwired.length > 0) {
+      checks.push(
+        fail(
+          "module-wired",
+          "The entry must reach the module router, and the router must reach every layer below it",
+          `unreachable:${unwired.join(",")}`,
+        ),
+      );
+      structuredErrors.push(...unwired.map((path) => `module_layer_unreachable:${path}`));
+    } else {
+      checks.push(pass("module-wired", "Requests flow through every Domain Module layer"));
+    }
+  }
+
   // 6. Route/schema preservation for production-touching stages
   if (input.stage.kind !== "behavior_capture") {
     // Cleanup can remove obsolete routers left on disk after the cycle was broken.
@@ -797,12 +844,30 @@ export function validateChangeSetStatic(input: {
     if (beforeRouteTable.length > 0) {
       const afterSet = new Set(afterRouteTable.map((r) => `${r.method}|${r.path}`));
       const missing = beforeRouteTable.filter((r) => !afterSet.has(`${r.method}|${r.path}`));
-      if (missing.length > 0 && beforeRoutes !== afterRoutes) {
+      // Cleanup settles the public surface, so it must not serve any endpoint the original
+      // app did not. Compare with the original analysis so routes added by an earlier
+      // stage are caught too. (Earlier stages may hold a module router whose mount the
+      // route table cannot resolve yet, so they are not checked for additions.)
+      const original = new Set(
+        input.analysis.routes.map((r) => `${r.method}|${r.path.replace(/\/+/g, "/") || "/"}`),
+      );
+      const added =
+        input.stage.kind === "integration_cleanup"
+          ? afterRouteTable.filter((r) => !original.has(`${r.method}|${r.path}`))
+          : [];
+      if ((missing.length > 0 && beforeRoutes !== afterRoutes) || added.length > 0) {
+        const list = (routes: typeof missing) =>
+          routes.map((m) => `${m.method} ${m.path}`).join(",");
         checks.push(
           fail(
             "preserve-routes",
             "Public route methods and paths must be preserved",
-            `missing:${missing.map((m) => `${m.method} ${m.path}`).join(",")}`,
+            [
+              missing.length ? `missing:${list(missing)}` : "",
+              added.length ? `added:${list(added)}` : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
           ),
         );
         structuredErrors.push("route_table_fingerprint_mismatch");

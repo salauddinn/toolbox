@@ -1,0 +1,110 @@
+[
+  {
+    "repository": "JAlexShulha/test-driven-development-unit-integration",
+    "sha": "deec6701e934166b8c46354cf4955cb8cd36220b",
+    "phase": "assessed",
+    "files": 14,
+    "routes": 6,
+    "models": [
+      "Todo"
+    ],
+    "unsupportedSyntax": [],
+    "candidates": [
+      {
+        "name": "Todos",
+        "ready": true,
+        "routes": [
+          "POST /todos/",
+          "GET /todos/",
+          "GET /todos/:todoId",
+          "PUT /todos/:todoId",
+          "DELETE /todos/:todoId"
+        ],
+        "blockers": []
+      }
+    ],
+    "plan": [
+      "behavior_capture",
+      "domain_module",
+      "integration_cleanup"
+    ]
+  },
+  {
+    "repository": "edignot/node-express-mongoDB-mongoose-jest-supertest-nock",
+    "sha": "0b4809a897818faa2954e911ad272fd2c84e8df2",
+    "phase": "not_ready",
+    "files": 10,
+    "routes": 0,
+    "models": [
+      "Quote"
+    ],
+    "unsupportedSyntax": [
+      "chained_route_registration",
+      "unsupported_crud_method",
+      "direct_require_mount_target"
+    ],
+    "candidates": [
+      {
+        "name": "Quote",
+        "ready": false,
+        "routes": [],
+        "blockers": [
+          "READINESS_STABLE_ROUTE_GROUP",
+          "READINESS_STATIC_ROUTES",
+          "READINESS_SUPPORTED_TRANSFORMATION_SYNTAX"
+        ]
+      }
+    ]
+  },
+  {
+    "repository": "tsmx/nodejs-tutorial",
+    "sha": "a63096acf373939d5ad36abbac34cd1ac140738d",
+    "phase": "not_ready",
+    "files": 30,
+    "routes": 0,
+    "models": [
+      "masterdata"
+    ],
+    "unsupportedSyntax": [],
+    "candidates": [
+      {
+        "name": "Masterdata",
+        "ready": false,
+        "routes": [],
+        "blockers": [
+          "READINESS_STABLE_ROUTE_GROUP",
+          "READINESS_STATIC_ROUTES"
+        ]
+      }
+    ]
+  },
+  {
+    "repository": "gothinkster/node-express-realworld-example-app",
+    "sha": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+    "phase": "eligibility_failed",
+    "reasons": [
+      "ELIGIBILITY_MISSING_MONGOOSE",
+      "ELIGIBILITY_TYPESCRIPT_SOURCE",
+      "ELIGIBILITY_MISSING_ENTRY",
+      "ELIGIBILITY_MISSING_ROUTE_EVIDENCE",
+      "ELIGIBILITY_MISSING_MODEL_EVIDENCE"
+    ]
+  },
+  {
+    "repository": "hagopj13/node-express-boilerplate",
+    "sha": "179ae84efec61b14206d0305d941daed6c6d07f9",
+    "phase": "eligibility_failed",
+    "reasons": [
+      "ELIGIBILITY_UNSUPPORTED_PACKAGE_MANAGER"
+    ]
+  },
+  {
+    "repository": "madhums/node-express-mongoose-demo",
+    "sha": "8a134ab5deeef553d6de51d91d4ed8ee378acace",
+    "phase": "safety_failed",
+    "reasons": [
+      "SAFETY_SENSITIVE_FILE",
+      "SAFETY_DYNAMIC_CODE_EXECUTION"
+    ]
+  }
+]

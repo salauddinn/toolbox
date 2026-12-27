@@ -475,6 +475,10 @@ module.exports = {
         return upd && upd.type === "update" ? upd.content : original;
       };
 
+      const moduleRequire = new RegExp(
+        `require\\(['"](?:\\.\\.?/)+${moduleRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/index(?:\\.js)?)?['"]\\)`,
+        "g",
+      );
       for (const legacy of input.candidate.files) {
         if (legacy.startsWith(`${moduleRoot}/`)) continue;
         if (legacy === input.analysis.entryPath) continue;
@@ -482,7 +486,8 @@ module.exports = {
           if (f.path === legacy) return false;
           if (deleted.has(f.path)) return false;
           if (f.path.startsWith(`${moduleRoot}/`)) return false;
-          const body = contentAfter(f.path, f.content);
+          // Requires of the new module (e.g. "../src/modules/orders") are not legacy references.
+          const body = contentAfter(f.path, f.content).replace(moduleRequire, "");
           const base = legacy.split("/").pop()?.replace(/\.js$/, "") ?? legacy;
           return (
             body.includes(legacy) || new RegExp(`require\\(['"][^'"]*${base}['"]\\)`).test(body)

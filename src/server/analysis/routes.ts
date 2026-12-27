@@ -326,13 +326,9 @@ export function applyMountPrefixes(
     if (route.mountPrefix) return route;
     const prefix = prefixByFile.get(route.file);
     if (!prefix) return route;
-    if (
-      route.path === prefix ||
-      route.path.startsWith(`${prefix}/`) ||
-      route.path.startsWith(prefix)
-    ) {
-      return { ...route, mountPrefix: prefix };
-    }
+    // Express always joins the mount prefix, even when the route path repeats it:
+    // router.get("/todos") mounted at "/todos" serves "/todos/todos".
+    if (prefix === "/") return { ...route, mountPrefix: prefix };
     return {
       ...route,
       mountPrefix: prefix,
