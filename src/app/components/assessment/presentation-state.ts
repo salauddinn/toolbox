@@ -168,7 +168,7 @@ const presentationByPhase = {
   awaiting_authorization: {
     step: "sequence",
     heading: "Review the current Stage Plan",
-    explanation: "Authorization permits bounded AI generation only for this deterministic plan.",
+    explanation: "Authorization lets ToolBox generate changes only within this stage plan.",
     screen: "stage-plan",
     tone: "info",
     busy: false,
@@ -298,7 +298,7 @@ const localPresentation = {
     step: "sequence",
     heading: "Working on the authorized stage",
     explanation:
-      "AI is generating a bounded Change Set, then ToolBox runs Static Validation. This can take a minute — stay on this page until review opens.",
+      "ToolBox is generating a bounded Change Set and running Static Validation. This can take a minute — stay on this page until review opens.",
     screen: "sequence-progress",
     tone: "info",
     busy: true,

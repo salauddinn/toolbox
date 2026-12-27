@@ -11,7 +11,7 @@ const NAV = [
   { href: "/#contract", label: "Contract", match: () => false },
 ] as const;
 
-export function SiteHeader() {
+export function SiteHeader({ demoOnly = false }: { demoOnly?: boolean } = {}) {
   const pathname = usePathname() || "/";
 
   return (
@@ -26,31 +26,37 @@ export function SiteHeader() {
               ToolBox
             </span>
           </Link>
-          <nav
-            aria-label="Primary"
-            className="tb-header-nav hidden items-center gap-1 text-[12px] text-text-secondary md:flex"
-          >
-            {NAV.map((item) => {
-              const current = item.match(pathname);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded px-2 py-1 hover:bg-surface-inset hover:text-text-primary"
-                  {...(current ? { "aria-current": "page" as const } : {})}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          {!demoOnly && (
+            <nav
+              aria-label="Primary"
+              className="tb-header-nav hidden items-center gap-1 text-[12px] text-text-secondary md:flex"
+            >
+              {NAV.map((item) => {
+                const current = item.match(pathname);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="rounded px-2 py-1 hover:bg-surface-inset hover:text-text-primary"
+                    {...(current ? { "aria-current": "page" as const } : {})}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <span className="tb-chip hidden sm:inline-flex">public github only</span>
+          <span className="tb-chip hidden sm:inline-flex">
+            {demoOnly ? "Orders demo" : "public github only"}
+          </span>
           <ThemeToggle />
-          <Link href="/app" className="tb-btn tb-btn-primary h-8 px-3 text-[12px]">
-            Open console
-          </Link>
+          {!demoOnly && (
+            <Link href="/app" className="tb-btn tb-btn-primary h-8 px-3 text-[12px]">
+              Open console
+            </Link>
+          )}
         </div>
       </div>
     </header>

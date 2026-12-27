@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { RunId } from "@/core/run-state";
 import { bindClientFromRequest } from "@/server/http/bound-client";
-import { guardStateChangingRequest } from "@/server/http/request-guards";
+import { readMutation } from "@/server/http/request-guards";
 import { withSessionCookie } from "@/server/http/session";
 import { globalRunStore } from "@/server/run-store";
 import { endAssessmentRun } from "@/server/workflow/assess";
@@ -42,8 +42,8 @@ export async function GET(request: Request, { params }: Params) {
  * DELETE /api/runs/:runId — explicitly end a client-bound idle run.
  */
 export async function DELETE(request: Request, { params }: Params) {
-  const guard = guardStateChangingRequest(request);
-  if (guard) return guard;
+  const mutation = await readMutation(request);
+  if (!mutation.ok) return mutation.response;
 
   const { runId } = await params;
   const bound = bindClientFromRequest(request);

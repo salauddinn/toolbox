@@ -160,6 +160,7 @@ function labelChipClass(label: StageRailLabel): string {
 }
 
 export type StagePlanViewProps = {
+  demo?: boolean;
   stages: readonly StagePlanStage[];
   stageIndex: number;
   phase: StageOperationPhase;
@@ -180,6 +181,7 @@ export type StagePlanViewProps = {
 };
 
 export function StagePlanView({
+  demo = false,
   stages,
   stageIndex,
   phase,
@@ -360,8 +362,9 @@ export function StagePlanView({
             </div>
 
             <p className="rounded-md border border-border-subtle bg-surface-inset/40 px-3 py-2 text-[12px] text-text-secondary">
-              AI cannot change stage count, trigger outcome, or purpose. Authorization only permits
-              bounded generation for this Stage Plan — it is not Change Acceptance.
+              {demo
+                ? "Authorization covers this stage only. You decide whether to accept the changes after review."
+                : "AI cannot change stage count, trigger outcome, or purpose. Authorization only permits bounded generation for this Stage Plan — it is not Change Acceptance."}
             </p>
 
             {showAuthorizeGate ? (
@@ -372,9 +375,9 @@ export function StagePlanView({
                 <div>
                   <p className="text-[13px] font-semibold text-ink">Authorize generation</p>
                   <p className="mt-1 text-[12px] leading-relaxed text-text-secondary">
-                    Authorizing spends generation tokens inside this path envelope and runs
-                    deterministic Static Validation. Accepting a Change Set is a separate later
-                    decision after review.
+                    {demo
+                      ? "ToolBox generates the example changes and runs static checks locally on the server."
+                      : "Authorizing spends generation tokens inside this path envelope and runs deterministic Static Validation."}
                   </p>
                 </div>
                 <button
@@ -384,7 +387,7 @@ export function StagePlanView({
                   className="tb-btn tb-btn-primary"
                   data-testid="authorize-stage-button"
                 >
-                  Authorize AI generation for this stage
+                  {demo ? "Authorize demo stage" : "Authorize AI generation for this stage"}
                 </button>
               </div>
             ) : null}
@@ -445,7 +448,7 @@ function progressStepsFor(
     // Single blocking request covers generation + validation; no live subphase feed.
     return [
       { id: "authorized", label: "Stage Plan authorized", state: "done" },
-      { id: "generate", label: "AI generating bounded Change Set", state: "active" },
+      { id: "generate", label: "Generating bounded Change Set", state: "active" },
       { id: "validate", label: "Static Validation of proposal", state: "queued" },
       { id: "review", label: "Open review when ready", state: "queued" },
     ];
@@ -453,7 +456,7 @@ function progressStepsFor(
   if (kind === "durable-generating") {
     return [
       { id: "authorized", label: "Stage Plan authorized", state: "done" },
-      { id: "generate", label: "AI generating bounded Change Set", state: "active" },
+      { id: "generate", label: "Generating bounded Change Set", state: "active" },
       { id: "validate", label: "Static Validation of proposal", state: "queued" },
       { id: "review", label: "Open review when ready", state: "queued" },
     ];
@@ -461,14 +464,14 @@ function progressStepsFor(
   if (kind === "durable-validating") {
     return [
       { id: "authorized", label: "Stage Plan authorized", state: "done" },
-      { id: "generate", label: "AI generating bounded Change Set", state: "done" },
+      { id: "generate", label: "Generating bounded Change Set", state: "done" },
       { id: "validate", label: "Static Validation of proposal", state: "active" },
       { id: "review", label: "Open review when ready", state: "queued" },
     ];
   }
   return [
     { id: "authorized", label: "Stage Plan authorized", state: "done" },
-    { id: "generate", label: "AI generating bounded Change Set", state: "done" },
+    { id: "generate", label: "Generating bounded Change Set", state: "done" },
     { id: "validate", label: "First validation failed — one repair", state: "done" },
     { id: "repair", label: "Repairing and re-validating", state: "active" },
     { id: "review", label: "Open review when ready", state: "queued" },

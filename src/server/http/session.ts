@@ -1,3 +1,4 @@
+import { isDemoOnly } from "@/server/demo-mode";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
@@ -7,7 +8,11 @@ export const SESSION_COOKIE_NAME = "tb_sid";
 const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 const SESSION_ID_BYTES = 24;
 
+// A restart already discards the demo's in-memory runs.
+const ephemeralSecret = randomBytes(32).toString("base64url");
+
 function sessionSecret(): string {
+  if (isDemoOnly()) return process.env.TOOLBOX_SESSION_SECRET || ephemeralSecret;
   return (
     process.env.TOOLBOX_SESSION_SECRET ||
     process.env.AI_API_KEY ||

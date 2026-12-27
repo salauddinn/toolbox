@@ -130,6 +130,7 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 | **Normal AI** (default) | Leave `TOOLBOX_DETERMINISTIC_GENERATION` unset/`0`. Set `AI_API_KEY`. | ClinePass MiniMax M3; Gemini then OpenAI can take over after retryable failures |
 | **Toolbox deterministic** | `TOOLBOX_DETERMINISTIC_GENERATION=1` | Offline fixtures or when you want no live model call |
 | **Built-in no-AI demo** | Open `/demo` or choose **See how it works — no AI** on the home page. | Controlled example with deterministic generation; no provider credentials are loaded |
+| **Fixture-only server** | `TOOLBOX_DEMO_ONLY=1` | Restrict the entire deployment to the bundled example, including API requests and retries |
 
 ## Scripts
 
@@ -144,7 +145,8 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 | `npm test` | Run the Vitest suite |
 | `npm run verify` | Run formatting, lint, typecheck, tests, and build |
 | `npm run verify:case-study` | Compare the controlled fixture and downloaded ZIP, then check a deliberately broken response |
-| `npm run verify:release` | Run verification, the Orders comparison and browser tests |
+| `npm run test:demo` | After a production build, run the fixture-only Playwright tests on port 3110 |
+| `npm run verify:release` | Run verification, the Orders comparison and both sets of browser tests |
 | `npm run verify:todo` | Opt in to executing the pinned Todo app and three patches with local MongoDB on macOS |
 | `npm run assess:external` | Assess the pinned independent repositories (network required; set `TOOLBOX_EXTERNAL_AI=1` to also generate) |
 
@@ -152,22 +154,32 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 
 ## Deployment
 
-ToolBox requires one long-lived Node.js process because active runs are held in memory. Deploy one container instance and do not enable horizontal scaling.
+Use one long-lived Node.js process. ToolBox keeps at most five runs in memory, including finished runs available for download. Inactive runs expire after 30 minutes and restarts discard them. Each browser session and IP pair can have one active run, three starts and twelve stage authorizations per hour. Mutation bodies are limited to 8 KiB. Use `/api/health` for liveness.
+
+### Fixture-only demo
+
+Start a production build locally from a clean checkout without provider or GitHub credentials.
+
+```bash
+npm ci
+npm run build
+TOOLBOX_DEMO_ONLY=1 npm start
+```
+
+Open [the demo landing page](http://localhost:3000/) in a fresh browser. The server restricts run creation to `controlled-example` and uses deterministic generation for every stage, repair and retry. The work console redirects to `/demo`. The host never installs or executes a submitted repository.
+
+[The Render Blueprint](render.yaml) configures one free Docker service with demo-only mode and a generated session signing secret. Remove any inherited provider and GitHub credentials when reusing a service. A free service may sleep between visits. Use HTTPS and preserve the original host and client IP through the trusted proxy.
+
+Before publishing a hosted link, check the deployed service in a fresh browser. Confirm that the console redirects, complete all four Orders stages and open the downloaded ZIP. Check that a same-origin GitHub run request returns `403 DEMO_ONLY`. Until then, use the [recorded walkthrough](docs/orders/walkthrough.gif) or the local demo.
+
+### Full work console
+
+For a private instance, leave `TOOLBOX_DEMO_ONLY` unset, configure a dedicated `TOOLBOX_SESSION_SECRET` and follow [Optional AI generation](#optional-ai-generation).
 
 ```bash
 docker build -t toolbox .
 docker run --env-file .env.local -p 3000:3000 toolbox
 ```
-
-Configure `AI_API_KEY` as the ClinePass server-side secret. `AI_BASE_URL` and `AI_MODEL` default to Cline's documented MiniMax M3 endpoint and model slug; configure `GEMINI_API_KEY` and/or `OPENAI_API_KEY` only when you want fallback providers. Leave `TOOLBOX_DETERMINISTIC_GENERATION` unset so authorized stages use the configured provider chain. Set the health-check path to `/api/health`.
-
-After deployment, verify the landing page, controlled example, AI generation, Change Acceptance, and ZIP download in an incognito browser. A process restart intentionally discards active runs.
-
-### Render
-
-`render.yaml` defines one Docker web service and configures `/api/health` as its health check. Create a Render Blueprint from the public repository, enter the three AI environment values when prompted, and deploy one instance.
-
-The Blueprint uses Render's free plan to avoid creating a paid resource automatically. Free services can sleep and introduce a cold start; switch to an always-on plan in the Render dashboard only if you choose to incur that cost for the judging period.
 
 ## Current limitations
 

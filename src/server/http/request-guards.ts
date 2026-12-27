@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
  */
 export function requireJsonContentType(request: Request): NextResponse | null {
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("application/json")) {
+  if (contentType.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return NextResponse.json(
       {
         ok: false,
@@ -90,4 +90,55 @@ export function requireSameOrigin(request: Request): NextResponse | null {
 
 export function guardStateChangingRequest(request: Request): NextResponse | null {
   return requireSameOrigin(request) ?? requireJsonContentType(request);
+}
+
+export const MAX_MUTATION_BYTES = 8 * 1024;
+
+/** Bound the actual byte stream even for chunked requests or a misleading length. */
+export async function readMutation(
+  request: Request,
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; response: NextResponse }> {
+  const guard = guardStateChangingRequest(request);
+  if (guard) return { ok: false, response: guard };
+
+  const tooLarge = () => ({
+    ok: false as const,
+    response: NextResponse.json(
+      { ok: false, code: "PAYLOAD_TOO_LARGE", message: "Request body exceeds 8 KiB" },
+      { status: 413 },
+    ),
+  });
+  if (Number(request.headers.get("content-length")) > MAX_MUTATION_BYTES) return tooLarge();
+
+  const reader = request.body?.getReader();
+  try {
+    let size = 0;
+    let text = "";
+    const decoder = new TextDecoder();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_MUTATION_BYTES) {
+        void reader.cancel().catch(() => {});
+        return tooLarge();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    // Several actions (including DELETE) take no parameters.
+    const body = size ? JSON.parse(text) : {};
+    if (body && typeof body === "object" && !Array.isArray(body)) return { ok: true, body };
+  } catch {
+    // Malformed JSON or an interrupted request.
+  } finally {
+    reader?.releaseLock();
+  }
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { ok: false, code: "INVALID_JSON", message: "Request body must be a JSON object" },
+      { status: 400 },
+    ),
+  };
 }
