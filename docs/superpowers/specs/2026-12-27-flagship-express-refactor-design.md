@@ -1,6 +1,6 @@
 # ToolBox flagship case study — extracting Orders from Express
 
-**Status** — Proposed two-week implementation plan. All outcomes below are targets.
+**Status** — The [release notes](../../release/README.md) track the results of this plan. The [Orders comparison](../../orders/README.md), fixture-only demo and [independent validation](../../external/README.md) are implemented. CI activation, hosted verification, licensing and a completed developer walkthrough remain open. The sections below describe the original targets.
 
 ## Goal
 
