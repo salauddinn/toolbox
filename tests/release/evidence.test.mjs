@@ -87,6 +87,7 @@ test("release documentation links resolve within the checkout", () => {
     "docs/orders/README.md",
     "docs/external/README.md",
     "docs/release/README.md",
+    "docs/superpowers/specs/2026-12-27-flagship-express-refactor-design.md",
   ]) {
     for (const [, link] of read(file).matchAll(/\]\(([^)]+)\)/g)) {
       if (/^https?:/.test(link)) continue;
