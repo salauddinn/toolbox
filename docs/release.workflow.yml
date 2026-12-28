@@ -1,17 +1,20 @@
-name: Orders case study
+name: Release checks
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  verify-orders:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,10 +23,11 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts
-      - run: npm run verify:case-study
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify:release
       - uses: actions/upload-artifact@v4
         with:
-          name: orders-case-study
+          name: orders-${{ github.sha }}
           path: |
             reports/orders.json
             reports/orders.zip

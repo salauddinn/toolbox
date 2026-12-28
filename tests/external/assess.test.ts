@@ -4,11 +4,11 @@
  * Assesses public repositories at pinned commits through the same workflow as the app.
  * External code is never installed or executed: only static analysis and static validation run.
  *
- *   npm run assess:external                 # assessment only, no AI, writes docs/external/results.json
+ *   npm run assess:external                 # assessment only, no AI, writes reports/external/results.json
  *                                           # (set GITHUB_TOKEN if GitHub rate-limits you)
  *   TOOLBOX_EXTERNAL_AI=1 npm run assess:external
  *                                           # also generates Change Sets for ready candidates with the
- *                                           # configured AI provider and writes docs/external/runs/
+ *                                           # configured AI provider and writes reports/external/runs/
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -38,7 +38,7 @@ const REPOSITORIES = [
   ["madhums/node-express-mongoose-demo", "8a134ab5deeef553d6de51d91d4ed8ee378acace"],
 ] as const;
 
-const OUT = resolve("docs/external");
+const OUT = resolve("reports/external");
 const withAi = process.env.TOOLBOX_EXTERNAL_AI === "1";
 
 type StageRecord = {
@@ -226,7 +226,13 @@ it("records independent repository results at pinned commits", async () => {
     if (run.phase === "assessed") await generate(run, row, store, client);
   }
   write(join(OUT, "results.json"), JSON.stringify(rows, null, 2) + "\n");
-  expect(rows).toHaveLength(REPOSITORIES.length);
+  // Preserve every row for diagnosis, but never report an incomplete fetch as a result.
+  for (const row of rows) {
+    expect(
+      ["assessed", "not_ready", "eligibility_failed", "safety_failed"],
+      row.repository,
+    ).toContain(row.phase);
+  }
   // Regression guard: the documented transformation target must stay ready.
   expect(rows[0]?.phase).toBe("assessed");
 });

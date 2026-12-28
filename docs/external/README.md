@@ -23,11 +23,11 @@ The assessment used static analysis for all six repositories. A separate [runtim
 | [hagopj13/node-express-boilerplate](https://github.com/hagopj13/node-express-boilerplate/tree/179ae84efec61b14206d0305d941daed6c6d07f9) | `179ae84` | Ineligible | Uses Yarn. Only npm is supported. |
 | [madhums/node-express-mongoose-demo](https://github.com/madhums/node-express-mongoose-demo/tree/8a134ab5deeef553d6de51d91d4ed8ee378acace) | `8a134ab` | Safety rejected | Contains a sensitive file and dynamic code execution. |
 
-The raw assessment is in [results.json](results.json).
+The [raw assessment](results.json) includes the pinned revisions, candidate names and blockers. Only Todo reached generation. Quote and Masterdata stopped at readiness. The remaining three repositories stopped before candidate selection. The five that stopped have no generated changes or runtime results. The controlled fixture and ToolBox smoke target are outside this sample.
 
 ## The Todo transformation
 
-Model: `claude-sonnet-5-6` through an OpenAI-compatible endpoint. These three runs used the final code in this change. Runs made while the bugs below were being fixed are not counted, because validation and prompts changed between them.
+Model: `claude-sonnet-5-6` through an OpenAI-compatible endpoint. These three runs used the same prompt and validation rules. Runs made while the bugs below were being fixed are not counted, because validation and prompts changed between them.
 
 | Run | Outcome | Legacy files deleted | Existing tests changed |
 | --- | --- | --- | --- |
@@ -100,5 +100,7 @@ npm run assess:external                         # assessment only, no AI, no ext
 GITHUB_TOKEN=... npm run assess:external        # optional, avoids GitHub's anonymous rate limit
 TOOLBOX_EXTERNAL_AI=1 AI_API_KEY=... npm run assess:external   # also generate Change Sets
 ```
+
+Fresh assessments go to `reports/external/results.json`. Compare that file with [the published results](results.json). An incomplete fetch fails the command and keeps its diagnostic row. Opt-in generation writes new reports and patches under `reports/external/runs/`. The published sample stays unchanged.
 
 The script is [tests/external/assess.test.ts](../../tests/external/assess.test.ts). It isn't part of `npm test` or `verify:release`, because it depends on GitHub and, with AI enabled, on a provider.

@@ -1,13 +1,15 @@
 {
   "negativeControl": "missing payment.amount detected",
   "suiteSha256": "bdef543813d3d77723c82976ec74f9bb56a612702d849739540d2121ac1c4c2a",
-  "revision": "e4fc1081676d6405fa4d8343909cf6bd061bfa70",
+  "revision": "1dde30a0a749efed76b5d2323ad46069bd74da7f",
   "node": "v24.24.0",
-  "sha256": "d4dd34f4699db17d6fb3e677df4c1301d4b2e39da4b4e19ac0b2f46c5691d4ce",
+  "sha256": "4768cfc7e5f22844d60f4a3a8f955349c786619957189965f6ca4577c3ed19c5",
   "changed": [
     "app.js",
+    "models/Order.js",
     "routes/orders.js",
     "routes/payments.js",
+    "routes/users.js",
     "src/modules/orders/index.js",
     "src/modules/orders/orders.controller.js",
     "src/modules/orders/orders.model.js",

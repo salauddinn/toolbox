@@ -62,7 +62,7 @@ const payment = payments
 
 [Recorded results](verification.json) · [Shared HTTP tests](../../fixtures/controlled-example/tests/routes.test.js) · [Verification harness](../../tests/case-study/orders.test.ts)
 
-The run used Node 24.24.0 and the deterministic generator. Ten paths changed across four accepted stages. The tests cover order creation, lookup, cancellation, error responses, payment quotes, users, health and mocked Mongoose calls. Creating two orders produces counts of 1 and 2. Cancelling the first and creating a third brings the count back to 2.
+The [recorded revision](https://github.com/salauddinn/toolbox/tree/1dde30a0a749efed76b5d2323ad46069bd74da7f) used Node 24.24.0 and the deterministic generator. Twelve paths changed across four accepted stages. Cleanup removed the old Order model file and redirected the Users router’s read-only lookup to the extracted model. The tests cover order creation, lookup, cancellation, error responses, payment quotes, users, health and mocked Mongoose calls. Creating two orders produces counts of 1 and 2. Cancelling the first and creating a third brings the count back to 2.
 
 ### Two ways to fail
 

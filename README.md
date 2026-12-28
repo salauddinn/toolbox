@@ -2,7 +2,7 @@
 
 Extract one domain from a tangled Express app while keeping it in the same deployment. ToolBox traces imports and model writes, shows the evidence behind each candidate, and lets you review each change before accepting it.
 
-**[Orders case study](docs/orders/README.md)** · [Before-and-after results](docs/orders/verification.json) · [Independent repository results](docs/external/README.md) · [Run the demo locally](#quick-start)
+**[Orders case study](docs/orders/README.md)** · [Before-and-after results](docs/orders/verification.json) · [Independent repository results](docs/external/README.md) · [Run the demo locally](#quick-start) · [Release notes](docs/release/README.md)
 
 ## Can we break a circular import without changing the API?
 
@@ -26,7 +26,7 @@ Of six independent repositories assessed, one qualified for refactoring. The ori
 
 ## Quick start
 
-Use Node.js 24.11+ and npm. The verification run uses the version pinned in [`.nvmrc`](.nvmrc) and requires `unzip` on macOS or Linux.
+Use Node.js 24.11+, Git and npm. The verification run uses the version pinned in [`.nvmrc`](.nvmrc) and requires `unzip` on macOS or Linux.
 
 ```sh
 npm ci
@@ -35,6 +35,8 @@ npm run dev
 ```
 
 Open [the local demo](http://localhost:3000/demo), select **Orders**, and confirm the candidate. Authorize each stage, review its diff and static checks, then accept or reject it. After four accepted stages, download the result ZIP. The demo uses the bundled fixture and makes no AI calls.
+
+If you try the demo, [tell us where you needed help](docs/release/README.md#walkthrough-feedback).
 
 The command-line comparison writes `reports/orders.json` and `reports/orders.zip` locally. It runs separately from the browser demo. The web application analyzes public GitHub repositories statically and never installs or executes their code.
 
@@ -146,11 +148,12 @@ To try provider-generated changes in the work console, copy `.env.example` to `.
 | `npm run verify` | Run formatting, lint, typecheck, tests, and build |
 | `npm run verify:case-study` | Compare the controlled fixture and downloaded ZIP, then check a deliberately broken response |
 | `npm run test:demo` | After a production build, run the fixture-only Playwright tests on port 3110 |
-| `npm run verify:release` | Run verification, the Orders comparison and both sets of browser tests |
+| `npm run verify:evidence` | After the Orders comparison, check its results against the recorded inventory, verify the saved Todo patch hashes and check local documentation links |
+| `npm run verify:release` | Run verification, the Orders comparison, evidence checks and both sets of browser tests |
 | `npm run verify:todo` | Opt in to executing the pinned Todo app and three patches with local MongoDB on macOS |
 | `npm run assess:external` | Assess the pinned independent repositories (network required; set `TOOLBOX_EXTERNAL_AI=1` to also generate) |
 
-`GET /api/health` reports process liveness. The [GitHub Actions template](docs/orders.workflow.yml) describes an optional separate comparison job.
+`GET /api/health` reports process liveness. See [release setup](docs/release/README.md#reproduce-the-release-checks) for Chromium installation and the [GitHub Actions template](docs/release.workflow.yml). The template is currently inactive.
 
 ## Deployment
 
